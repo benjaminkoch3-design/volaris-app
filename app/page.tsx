@@ -1447,26 +1447,19 @@ export default function Home() {
         if (profile.height !== null && profile.height !== undefined) setHeight(profile.height.toString());
         if (profile.weight !== null && profile.weight !== undefined) setWeight(profile.weight.toString());
 
-        if (isCoachInspecting) {
-          const coachVma = coachSettings?.custom_vma != null ? coachSettings.custom_vma.toString() : "";
-          const coachFcRest = coachSettings?.custom_fc_min != null ? coachSettings.custom_fc_min.toString() : "";
-          const coachFcMax = coachSettings?.custom_fc_max != null ? coachSettings.custom_fc_max.toString() : "";
+        const coachVma = coachSettings?.custom_vma != null ? coachSettings.custom_vma.toString() : "";
+        const coachFcRest = coachSettings?.custom_fc_min != null ? coachSettings.custom_fc_min.toString() : "";
+        const coachFcMax = coachSettings?.custom_fc_max != null ? coachSettings.custom_fc_max.toString() : "";
 
-          const finalVma = coachVma !== "" ? coachVma : (profile.vma ? profile.vma.toString() : "");
-          setVma(finalVma);
-          setUnknownVma(finalVma === "");
-          setFcRest(coachFcRest !== "" ? coachFcRest : (profile.fc_rest ? profile.fc_rest.toString() : ""));
-          setFcMax(coachFcMax !== "" ? coachFcMax : (profile.fc_max ? profile.fc_max.toString() : ""));
-        } else {
-          const athVma = profile.vma != null ? profile.vma.toString() : "";
-          const athFcRest = profile.fc_rest != null ? profile.fc_rest.toString() : "";
-          const athFcMax = profile.fc_max != null ? profile.fc_max.toString() : "";
+        const profileVma = profile.vma != null ? profile.vma.toString() : "";
+        const profileFcRest = profile.fc_rest != null ? profile.fc_rest.toString() : "";
+        const profileFcMax = profile.fc_max != null ? profile.fc_max.toString() : "";
 
-          setVma(athVma);
-          setUnknownVma(athVma === "");
-          setFcRest(athFcRest);
-          setFcMax(athFcMax);
-        }
+        const finalVma = coachVma !== "" ? coachVma : profileVma;
+        setVma(finalVma);
+        setUnknownVma(finalVma === "");
+        setFcRest(coachFcRest !== "" ? coachFcRest : profileFcRest);
+        setFcMax(coachFcMax !== "" ? coachFcMax : profileFcMax);
 
         const initialRecords = profile.records && typeof profile.records === 'object' ? profile.records : {};
         const synchronizedRecords = deriveRecordsFromRaces(loadedRaces, initialRecords);
@@ -1572,9 +1565,17 @@ export default function Home() {
         })));
       }
 
-      if (isCoachInspecting && coachIdForTemplates) {
-        let assignedVmaTmplId = coachSettings?.vma_zone_template_id;
-        let assignedHrTmplId = coachSettings?.hr_zone_template_id;
+      const { data: athTemplatesData } = await supabase
+        .from("athlete_zone_templates")
+        .select("*")
+        .eq("user_id", targetUserId);
+
+      const personalVmaTmpls = (athTemplatesData || []).filter((t: any) => t.type === "vma");
+      const personalHrTmpls = (athTemplatesData || []).filter((t: any) => t.type === "hr");
+
+      if (coachIdForTemplates) {
+        const assignedVmaTmplId = coachSettings?.vma_zone_template_id;
+        const assignedHrTmplId = coachSettings?.hr_zone_template_id;
 
         const { data: coachVmaTmpls } = await supabase
           .from("coach_zone_templates")
@@ -1586,32 +1587,38 @@ export default function Home() {
           .select("*")
           .eq("user_id", coachIdForTemplates);
 
-        if (coachVmaTmpls) {
-          const matched = coachVmaTmpls.filter((t: any) => 
+        if (coachVmaTmpls && coachVmaTmpls.length > 0) {
+          const matched = coachVmaTmpls.filter((t: any) =>
             assignedVmaTmplId ? String(t.id) === String(assignedVmaTmplId) : t.is_default
           );
-          setAthleteVmaTemplates(matched.length > 0 ? matched : coachVmaTmpls);
+          if (matched.length > 0) {
+            setAthleteVmaTemplates(matched);
+          } else if (isCoachInspecting) {
+            setAthleteVmaTemplates(coachVmaTmpls);
+          } else {
+            setAthleteVmaTemplates(personalVmaTmpls.length > 0 ? personalVmaTmpls : coachVmaTmpls);
+          }
+        } else {
+          setAthleteVmaTemplates(personalVmaTmpls);
         }
 
-        if (coachHrTmpls) {
-          const matched = coachHrTmpls.filter((t: any) => 
+        if (coachHrTmpls && coachHrTmpls.length > 0) {
+          const matched = coachHrTmpls.filter((t: any) =>
             assignedHrTmplId ? String(t.id) === String(assignedHrTmplId) : t.is_default
           );
-          setAthleteHrTemplates(matched.length > 0 ? matched : coachHrTmpls);
+          if (matched.length > 0) {
+            setAthleteHrTemplates(matched);
+          } else if (isCoachInspecting) {
+            setAthleteHrTemplates(coachHrTmpls);
+          } else {
+            setAthleteHrTemplates(personalHrTmpls.length > 0 ? personalHrTmpls : coachHrTmpls);
+          }
+        } else {
+          setAthleteHrTemplates(personalHrTmpls);
         }
       } else {
-        const { data: athTemplatesData } = await supabase
-          .from("athlete_zone_templates")
-          .select("*")
-          .eq("user_id", targetUserId);
-
-        if (athTemplatesData) {
-          setAthleteVmaTemplates(athTemplatesData.filter((t: any) => t.type === 'vma'));
-          setAthleteHrTemplates(athTemplatesData.filter((t: any) => t.type === 'hr'));
-        } else {
-          setAthleteVmaTemplates([]);
-          setAthleteHrTemplates([]);
-        }
+        setAthleteVmaTemplates(personalVmaTmpls);
+        setAthleteHrTemplates(personalHrTmpls);
       }
 
       if (userRole === "coach") {
@@ -1787,6 +1794,160 @@ export default function Home() {
 
     fetchUserData();
   }, [session, inspectingAthleteId, isCoachInspecting, userRole]);
+
+  // Synchronisation en direct côté athlète lorsque le coach modifie VMA, FC ou modèles de zones
+  useEffect(() => {
+    if (!session?.user || userRole !== "athlete" || isCoachInspecting) return;
+
+    const athleteId = session.user.id;
+
+    const refreshAthleteZonesAndPhysio = async () => {
+      const { data: profileData } = await supabase
+        .from("profiles")
+        .select("vma, fc_rest, fc_max, coach_id")
+        .eq("id", athleteId)
+        .maybeSingle();
+
+      const coachId = profileData?.coach_id || assignedCoachId;
+
+      let settingsRow: any = null;
+      if (coachId) {
+        const { data: settingsData } = await supabase
+          .from("coach_athlete_settings")
+          .select("*")
+          .eq("coach_id", coachId)
+          .eq("athlete_id", athleteId)
+          .maybeSingle();
+        settingsRow = settingsData;
+      }
+
+      const coachVma = settingsRow?.custom_vma != null ? String(settingsRow.custom_vma) : "";
+      const coachFcRest = settingsRow?.custom_fc_min != null ? String(settingsRow.custom_fc_min) : "";
+      const coachFcMax = settingsRow?.custom_fc_max != null ? String(settingsRow.custom_fc_max) : "";
+
+      const profileVma = profileData?.vma != null ? String(profileData.vma) : "";
+      const profileFcRest = profileData?.fc_rest != null ? String(profileData.fc_rest) : "";
+      const profileFcMax = profileData?.fc_max != null ? String(profileData.fc_max) : "";
+
+      const resolvedVma = coachVma !== "" ? coachVma : profileVma;
+      setVma(resolvedVma);
+      setUnknownVma(resolvedVma === "");
+      setFcRest(coachFcRest !== "" ? coachFcRest : profileFcRest);
+      setFcMax(coachFcMax !== "" ? coachFcMax : profileFcMax);
+
+      const { data: athTemplatesData } = await supabase
+        .from("athlete_zone_templates")
+        .select("*")
+        .eq("user_id", athleteId);
+
+      const personalVmaTmpls = (athTemplatesData || []).filter((t: any) => t.type === "vma");
+      const personalHrTmpls = (athTemplatesData || []).filter((t: any) => t.type === "hr");
+
+      if (coachId) {
+        const assignedVmaTmplId = settingsRow?.vma_zone_template_id;
+        const assignedHrTmplId = settingsRow?.hr_zone_template_id;
+
+        const { data: coachVmaTmpls } = await supabase
+          .from("coach_zone_templates")
+          .select("*")
+          .eq("user_id", coachId);
+
+        const { data: coachHrTmpls } = await supabase
+          .from("coach_hr_zone_templates")
+          .select("*")
+          .eq("user_id", coachId);
+
+        if (coachVmaTmpls && coachVmaTmpls.length > 0) {
+          const matchedVma = coachVmaTmpls.filter((t: any) =>
+            assignedVmaTmplId ? String(t.id) === String(assignedVmaTmplId) : t.is_default
+          );
+          if (matchedVma.length > 0) {
+            setAthleteVmaTemplates(matchedVma);
+          } else {
+            setAthleteVmaTemplates(personalVmaTmpls.length > 0 ? personalVmaTmpls : coachVmaTmpls);
+          }
+        } else {
+          setAthleteVmaTemplates(personalVmaTmpls);
+        }
+
+        if (coachHrTmpls && coachHrTmpls.length > 0) {
+          const matchedHr = coachHrTmpls.filter((t: any) =>
+            assignedHrTmplId ? String(t.id) === String(assignedHrTmplId) : t.is_default
+          );
+          if (matchedHr.length > 0) {
+            setAthleteHrTemplates(matchedHr);
+          } else {
+            setAthleteHrTemplates(personalHrTmpls.length > 0 ? personalHrTmpls : coachHrTmpls);
+          }
+        } else {
+          setAthleteHrTemplates(personalHrTmpls);
+        }
+      } else {
+        setAthleteVmaTemplates(personalVmaTmpls);
+        setAthleteHrTemplates(personalHrTmpls);
+      }
+    };
+
+    const athleteZonesSyncChannel = supabase
+      .channel(`realtime_athlete_zones_sync_${athleteId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "coach_athlete_settings",
+          filter: `athlete_id=eq.${athleteId}`,
+        },
+        () => {
+          refreshAthleteZonesAndPhysio();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "profiles",
+          filter: `id=eq.${athleteId}`,
+        },
+        () => {
+          refreshAthleteZonesAndPhysio();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "coach_zone_templates",
+        },
+        (payload) => {
+          const row = (payload.new || payload.old) as any;
+          if (assignedCoachId && row?.user_id === assignedCoachId) {
+            refreshAthleteZonesAndPhysio();
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "coach_hr_zone_templates",
+        },
+        (payload) => {
+          const row = (payload.new || payload.old) as any;
+          if (assignedCoachId && row?.user_id === assignedCoachId) {
+            refreshAthleteZonesAndPhysio();
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(athleteZonesSyncChannel);
+    };
+  }, [session, userRole, isCoachInspecting, assignedCoachId]);
 
   useEffect(() => {
     if (!session?.user || !activePlan) return;
