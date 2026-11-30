@@ -1018,7 +1018,6 @@ export default function Home() {
     const targetUserId = isCoachInspecting ? inspectingAthleteId : session?.user?.id;
     if (!targetUserId) return;
 
-    // Charger STRICTEMENT les séances appartenant à CE plan
     const { data: targetWorkouts } = await supabase
       .from("workouts")
       .select("*")
@@ -2825,9 +2824,6 @@ export default function Home() {
     const isEditingExisting = Boolean(editingPlanId);
     const targetPlanId = isEditingExisting ? editingPlanId! : `plan_${Date.now()}`;
 
-    // IMPORTANT : On n'archive plus automatiquement l'ancien plan. 
-    // Les deux plans restent actifs en parallèle tant que l'utilisateur n'archive pas explicitement l'1 d'entre eux.
-
     const { error: planError } = await supabase.from("plans").upsert({
       id: targetPlanId,
       user_id: targetUserId,
@@ -3153,7 +3149,6 @@ export default function Home() {
     const now = new Date();
     now.setHours(0, 0, 0, 0);
 
-    // 1. Vérifier si la date du jour est strictement comprise dans la période du plan
     const [sY, sM, sD] = plan.startDate.split("-").map(Number);
     const [eY, eM, eD] = plan.eventDate.split("-").map(Number);
     const startDateObj = new Date(sY, sM - 1, sD);
@@ -3161,23 +3156,19 @@ export default function Home() {
     const eventDateObj = new Date(eY, eM - 1, eD);
     eventDateObj.setHours(0, 0, 0, 0);
 
-    // Si on est avant le début du plan ou après l'événement, ce n'est pas actif -> Afficher repos
     if (now < startDateObj || now > eventDateObj) {
       return [];
     }
 
-    // 2. Formatage de la date du jour au format "JJ/MM/AA" (utilisé par getExactDayDate)
     const year = now.getFullYear();
     const month = String(now.getMonth() + 1).padStart(2, "0");
     const day = String(now.getDate()).padStart(2, "0");
     const todayStr = safeFormatDateFr(`${year}-${month}-${day}`);
 
-    // 3. Recherche STRICTE par correspondance de date exacte dans le plan actif
     const exactMatches = plan.workouts.filter(
       (w) => getExactDayDate(plan.startDate, w.weekNumber, w.dayIndex) === todayStr
     );
 
-    // Si aucune séance n'est programmée ce jour-là, renvoie un tableau vide (affichera "Repos")
     return exactMatches;
   };
 
@@ -3352,6 +3343,8 @@ export default function Home() {
         fcMax={currentAthleteFcMax}
         athleteVmaTemplates={athleteVmaTemplates}
         athleteHrTemplates={athleteHrTemplates}
+        coachVmaTemplates={coachZoneTemplates}
+        coachHrTemplates={coachHrZoneTemplates}
       />
     );
   }
@@ -3370,6 +3363,8 @@ export default function Home() {
         fcMax={currentAthleteFcMax}
         athleteVmaTemplates={athleteVmaTemplates}
         athleteHrTemplates={athleteHrTemplates}
+        coachVmaTemplates={coachZoneTemplates}
+        coachHrTemplates={coachHrZoneTemplates}
       />
     );
   }

@@ -79,12 +79,16 @@ export const WorkoutDetail: React.FC<WorkoutDetailProps> = ({
     : athleteVmaTemplates;
 
   const metrics = calculateStepMetrics(
-    workout.steps, 
-    vma, 
-    athleteVmaTemplates, 
-    userRole, 
-    coachVmaTemplates, 
-    athleteVmaTemplates
+    workout.steps,
+    vma,
+    activeVmaTemplates,
+    userRole,
+    coachVmaTemplates,
+    athleteVmaTemplates,
+    fcRest,
+    fcMax,
+    athleteHrTemplates,
+    coachHrTemplates
   );
   const targetRpe = workout.rpe ? Math.min(10, Math.max(1, parseInt(workout.rpe, 10) || 5)) : 5;
   const estimatedLoad = Math.round((metrics.totalMinutes || 0) * targetRpe);
@@ -470,9 +474,13 @@ export const WorkoutDetail: React.FC<WorkoutDetailProps> = ({
         <PaceProfileChart
           steps={workout.steps}
           vma={vma}
+          fcRest={fcRest}
+          fcMax={fcMax}
           userRole={userRole}
           athleteVmaTemplates={athleteVmaTemplates}
           coachVmaTemplates={coachVmaTemplates}
+          athleteHrTemplates={athleteHrTemplates}
+          coachHrTemplates={coachHrTemplates}
         />
 
         {workout.description && (
@@ -527,4 +535,4 @@ export const WorkoutDetail: React.FC<WorkoutDetailProps> = ({
       </div>
     </div>
   );
-};
+}

@@ -318,8 +318,8 @@ export const calculatePaceRangeFromVmaTemplates = (
   const defaultTemplate = vmaTemplates.find((t: any) => t.isDefault || t.is_default) || vmaTemplates[0];
   if (!defaultTemplate?.zones) return null;
 
-  const zone = defaultTemplate.zones.find((z: any, zIdx: number) => 
-    (targetZoneId && String(z.id) === String(targetZoneId)) || 
+  const zone = defaultTemplate.zones.find((z: any, zIdx: number) =>
+    (targetZoneId && String(z.id) === String(targetZoneId)) ||
     (targetZoneId && String(z.name) === String(targetZoneId)) ||
     (targetZoneName && String(z.name) === String(targetZoneName)) ||
     (String(zIdx) === String(targetZoneId))
@@ -336,13 +336,36 @@ export const calculatePaceRangeFromVmaTemplates = (
   return `${formatPaceFromSpeed(speedFast)} - ${formatPaceFromSpeed(speedSlow)} /km`;
 };
 
+function findZoneInTemplates(
+  templates: any[] | undefined,
+  targetZoneId?: string,
+  targetZoneName?: string
+) {
+  if (!templates || templates.length === 0 || (!targetZoneId && !targetZoneName)) return null;
+  const defaultTemplate = templates.find((t: any) => t.isDefault || t.is_default) || templates[0];
+  if (!defaultTemplate?.zones) return null;
+
+  return defaultTemplate.zones.find((z: any, zIdx: number) =>
+    (targetZoneId &&
+      (String(z.id) === String(targetZoneId) ||
+        String(z.name) === String(targetZoneId) ||
+        String(zIdx) === String(targetZoneId))) ||
+    (targetZoneName && String(z.name) === String(targetZoneName))
+  );
+}
+
 export function getStepPaceInSeconds(
-  step: WorkoutStep, 
-  vma?: number | string, 
-  vmaTemplates?: any[], 
+  step: WorkoutStep,
+  vma?: number | string,
+  vmaTemplates?: any[],
   userRole?: string,
   coachVmaTemplates?: any[],
-  athleteVmaTemplates?: any[]
+  athleteVmaTemplates?: any[],
+  fcRest?: number | string,
+  fcMax?: number | string,
+  hrTemplates?: any[],
+  coachHrTemplates?: any[],
+  athleteHrTemplates?: any[]
 ): number {
   const pMin = step.paceMin ? parsePaceToSeconds(step.paceMin) : null;
   const pMax = step.paceMax ? parsePaceToSeconds(step.paceMax) : null;
@@ -359,26 +382,51 @@ export function getStepPaceInSeconds(
   const isCoach = userRole === "coach";
   const activeTemplates = isCoach
     ? (coachVmaTemplates && coachVmaTemplates.length > 0 ? coachVmaTemplates : vmaTemplates)
-    : (vmaTemplates || athleteVmaTemplates);
+    : (vmaTemplates || athleteVmaTemplates || coachVmaTemplates);
 
   const parsedVma = typeof vma === "string" ? parseFloat(vma.replace(",", ".")) : Number(vma);
   const hasValidVma = !isNaN(parsedVma) && parsedVma > 0;
 
   // Si zone VMA explicitement configurée dans le bloc
-  if (step.goalType === "vma_zone" && step.targetZoneId && activeTemplates && activeTemplates.length > 0) {
-    const defaultTemplate = activeTemplates.find((t: any) => t.isDefault || t.is_default) || activeTemplates[0];
-    const zone = defaultTemplate?.zones?.find((z: any, zIdx: number) => 
-      String(z.id) === String(step.targetZoneId) || 
-      String(z.name) === String(step.targetZoneId) ||
-      String(zIdx) === String(step.targetZoneId)
-    );
+  if (step.goalType === "vma_zone" && (step.targetZoneId || (step as any).targetZoneName) && activeTemplates && activeTemplates.length > 0) {
+    const zone = findZoneInTemplates(activeTemplates, step.targetZoneId, (step as any).targetZoneName);
     if (zone && hasValidVma) {
       const { min, max } = getZoneMinMax(zone);
-      if (min > 0 && max > 0) {
-        const avgPercent = (min + max) / 2;
+      const avgPercent = min > 0 && max > 0 ? (min + max) / 2 : (max || min);
+      if (avgPercent > 0) {
         const speedKmH = (parsedVma * avgPercent) / 100;
         if (speedKmH > 0) return Math.round(3600 / speedKmH);
       }
+    }
+  }
+
+  // Si zone FC explicitement configurée dans le bloc
+  if (step.goalType === "hr_zone" && (step.targetZoneId || (step as any).targetZoneName)) {
+    const activeHrTemplates = isCoach
+      ? (coachHrTemplates && coachHrTemplates.length > 0 ? coachHrTemplates : hrTemplates)
+      : (hrTemplates || athleteHrTemplates || coachHrTemplates);
+
+    const hrZone = findZoneInTemplates(activeHrTemplates, step.targetZoneId, (step as any).targetZoneName);
+    if (hrZone) {
+      const { min, max } = getZoneMinMax(hrZone);
+      const avgPct = min > 0 && max > 0 ? (min + max) / 2 : (max || min || 75);
+
+      const parsedFcRest = typeof fcRest === "string" ? parseFloat(fcRest.replace(",", ".")) : Number(fcRest);
+      const parsedFcMax = typeof fcMax === "string" ? parseFloat(fcMax.replace(",", ".")) : Number(fcMax);
+
+      let effectiveIntensityRatio = Math.max(0.5, Math.min(1.05, avgPct / 100));
+      if (!isNaN(parsedFcMax) && parsedFcMax > 0 && !isNaN(parsedFcRest) && parsedFcRest > 0 && parsedFcMax > parsedFcRest) {
+        const bpm = parsedFcRest + (avgPct / 100) * (parsedFcMax - parsedFcRest);
+        const reserveRatio = (bpm - parsedFcRest) / (parsedFcMax - parsedFcRest);
+        effectiveIntensityRatio = Math.max(0.5, Math.min(1.05, 0.5 + reserveRatio * 0.55));
+      }
+
+      if (hasValidVma) {
+        const speedKmH = parsedVma * effectiveIntensityRatio;
+        if (speedKmH > 0) return Math.round(3600 / speedKmH);
+      }
+
+      return Math.round(390 - ((effectiveIntensityRatio - 0.5) / 0.55) * (390 - 225));
     }
   }
 
@@ -456,7 +504,12 @@ export function calculateStepMetrics(
   vmaTemplates?: any[],
   userRole?: string,
   coachVmaTemplates?: any[],
-  athleteVmaTemplates?: any[]
+  athleteVmaTemplates?: any[],
+  fcRest?: number | string,
+  fcMax?: number | string,
+  hrTemplates?: any[],
+  coachHrTemplates?: any[],
+  athleteHrTemplates?: any[]
 ): { totalKm: number; totalMinutes: number } {
   let totalKm = 0;
   let totalSeconds = 0;
@@ -466,18 +519,29 @@ export function calculateStepMetrics(
   }
 
   const computeSingleStep = (step: WorkoutStep) => {
-    const paceSec = getStepPaceInSeconds(step, vma, vmaTemplates, userRole, coachVmaTemplates, athleteVmaTemplates);
+    const paceSec = getStepPaceInSeconds(
+      step,
+      vma,
+      vmaTemplates,
+      userRole,
+      coachVmaTemplates,
+      athleteVmaTemplates,
+      fcRest,
+      fcMax,
+      hrTemplates,
+      coachHrTemplates,
+      athleteHrTemplates
+    );
     const { km: rawKm, seconds: rawSec, hasParsed } = parseStepMetricsValues(
-      step.durationOrDist || "", 
+      step.durationOrDist || "",
       step.endCondition
     );
 
     let km = rawKm;
     let seconds = rawSec;
 
-    // Triangulation : si on a 1 info de durée/distance ET l'allure, ou cas sans info du tout
     if (step.endCondition === "lap_button" || (!hasParsed && step.endCondition !== "distance" && step.endCondition !== "temps")) {
-      seconds = 120; // 2 min par défaut si aucune info (bouton lap)
+      seconds = 120;
       km = paceSec > 0 ? seconds / paceSec : 0;
     } else if (km > 0 && seconds === 0 && paceSec > 0) {
       seconds = km * paceSec;
@@ -678,14 +742,31 @@ export function generatePaceProfile(
   vmaTemplates?: any[],
   userRole?: string,
   coachVmaTemplates?: any[],
-  athleteVmaTemplates?: any[]
+  athleteVmaTemplates?: any[],
+  fcRest?: number | string,
+  fcMax?: number | string,
+  hrTemplates?: any[],
+  coachHrTemplates?: any[],
+  athleteHrTemplates?: any[]
 ): PaceProfilePoint[] {
   if (!steps || steps.length === 0) return [];
 
   const profile: PaceProfilePoint[] = [];
 
   const pushPoint = (step: WorkoutStep) => {
-    const paceSec = getStepPaceInSeconds(step, vma, vmaTemplates, userRole, coachVmaTemplates, athleteVmaTemplates);
+    const paceSec = getStepPaceInSeconds(
+      step,
+      vma,
+      vmaTemplates,
+      userRole,
+      coachVmaTemplates,
+      athleteVmaTemplates,
+      fcRest,
+      fcMax,
+      hrTemplates,
+      coachHrTemplates,
+      athleteHrTemplates
+    );
     const { km: rawKm, seconds: rawSec, hasParsed } = parseStepMetricsValues(
       step.durationOrDist || "",
       step.endCondition
@@ -696,7 +777,7 @@ export function generatePaceProfile(
     let seconds = rawSec;
 
     if (step.endCondition === "lap_button" || (!hasParsed)) {
-      durSec = 120; // 2 min par défaut pour le lap button ou bloc vide
+      durSec = 120;
     } else if (km > 0 && seconds === 0 && paceSec > 0) {
       durSec = km * paceSec;
     } else if (seconds > 0 && km === 0) {

@@ -22,8 +22,12 @@ interface AthleteDashboardProps {
   onOpenDebrief: (workout: Workout) => void;
   isReadOnly?: boolean;
   vma?: number | string;
+  fcRest?: number | string;
+  fcMax?: number | string;
   athleteVmaTemplates?: any[];
   coachVmaTemplates?: any[];
+  athleteHrTemplates?: any[];
+  coachHrTemplates?: any[];
   userRole?: string;
 }
 
@@ -78,8 +82,12 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
   onOpenDebrief,
   isReadOnly = false,
   vma,
+  fcRest,
+  fcMax,
   athleteVmaTemplates = [],
   coachVmaTemplates = [],
+  athleteHrTemplates = [],
+  coachHrTemplates = [],
   userRole = "athlete",
 }) => {
   const isCoach = userRole === "coach";
@@ -269,8 +277,20 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
     let dayPlannedRpes: number[] = [];
 
     dayWorkouts.forEach((w) => {
-      const stepM = w.steps && w.steps.length > 0 
-        ? calculateStepMetrics(w.steps, vma, activeVmaTemplates) 
+      const stepM = w.steps && w.steps.length > 0
+        ? calculateStepMetrics(
+            w.steps,
+            vma,
+            activeVmaTemplates,
+            userRole,
+            coachVmaTemplates,
+            athleteVmaTemplates,
+            fcRest,
+            fcMax,
+            athleteHrTemplates,
+            coachHrTemplates,
+            athleteHrTemplates
+          )
         : { totalKm: 0, totalMinutes: 0 };
 
       if (w.km !== undefined && w.km !== null && String(w.km).trim() !== "") {
@@ -776,8 +796,12 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
                       <PaceProfileChart
                         steps={todayWorkout.steps}
                         vma={vma}
+                        fcRest={fcRest}
+                        fcMax={fcMax}
                         athleteVmaTemplates={athleteVmaTemplates}
                         coachVmaTemplates={coachVmaTemplates}
+                        athleteHrTemplates={athleteHrTemplates}
+                        coachHrTemplates={coachHrTemplates}
                         userRole={userRole}
                       />
                     </div>
@@ -1445,4 +1469,4 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
       )}
     </div>
   );
-};
+}
