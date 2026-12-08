@@ -9,6 +9,7 @@ import {
   getStepTypeLabel,
   getZoneMinMax,
   calculatePaceRangeFromVmaTemplates,
+  calculateHrRangeValues,
 } from "../../utils/calculations";
 import {
   GarminLogo,
@@ -40,21 +41,47 @@ const getRpeColor = (rpe: number): { text: string; bg: string; border: string } 
   return { text: "#ef4444", bg: "rgba(239, 68, 68, 0.12)", border: "rgba(239, 68, 68, 0.3)" };
 };
 
-const calculateHrRangeFromKarvonenOrMax = (fcRestVal: number, fcMaxVal: number, minPercent?: number, maxPercent?: number) => {
-  const maxToUse = fcMaxVal && fcMaxVal > 0 ? fcMaxVal : 0;
-  const restToUse = fcRestVal && fcRestVal > 0 ? fcRestVal : 0;
-  if (minPercent === undefined || maxPercent === undefined || maxToUse <= 0) return null;
-  
-  if (maxToUse > restToUse) {
-    const reserve = maxToUse - restToUse;
-    const minBpm = Math.round(restToUse + reserve * (minPercent / 100));
-    const maxBpm = Math.round(restToUse + reserve * (maxPercent / 100));
-    return `${minBpm} - ${maxBpm} bpm`;
-  } else {
-    const minBpm = Math.round((minPercent / 100) * maxToUse);
-    const maxBpm = Math.round((maxPercent / 100) * maxToUse);
-    return `${minBpm} - ${maxBpm} bpm`;
+const parseNumericParam = (val: unknown): number => {
+  if (typeof val === "number") return Number.isFinite(val) ? val : 0;
+  if (typeof val === "string") {
+    const parsed = parseFloat(val.replace(",", ".").trim());
+    return Number.isFinite(parsed) ? parsed : 0;
   }
+  return 0;
+};
+
+const resolveEffectiveVma = (
+  userRole: "athlete" | "coach",
+  propVma: unknown,
+  workout: Workout
+): number => {
+  const wAny = workout as any;
+  const coachAssignedVma = parseNumericParam(
+    wAny?.coachAthleteVma ??
+      wAny?.coach_vma ??
+      wAny?.coachVma ??
+      wAny?.athleteCoachVma
+  );
+  const athleteProfileVma = parseNumericParam(
+    wAny?.athleteProfileVma ??
+      wAny?.athlete_vma ??
+      wAny?.athleteVma ??
+      wAny?.profileVma
+  );
+  const passedVma = parseNumericParam(propVma);
+
+  const hasCoach =
+    Boolean(wAny?.coachId || wAny?.coach_id || wAny?.hasCoach || coachAssignedVma > 0);
+
+  if (userRole === "coach") {
+    return passedVma || coachAssignedVma || athleteProfileVma || 0;
+  }
+
+  if (hasCoach && coachAssignedVma > 0) {
+    return coachAssignedVma;
+  }
+
+  return passedVma || athleteProfileVma || coachAssignedVma || 0;
 };
 
 export const WorkoutDetail: React.FC<WorkoutDetailProps> = ({
@@ -74,36 +101,40 @@ export const WorkoutDetail: React.FC<WorkoutDetailProps> = ({
   const isCoach = userRole === "coach";
   const typeConfig = WORKOUT_TYPES_CONFIG[workout.type] || WORKOUT_TYPES_CONFIG.footing;
 
+  const effectiveVma = resolveEffectiveVma(userRole, vma, workout);
+  const numericVma = effectiveVma;
+  const numericFcRest = parseNumericParam(fcRest);
+  const numericFcMax = parseNumericParam(fcMax);
+
   const activeVmaTemplates = isCoach
     ? (coachVmaTemplates.length > 0 ? coachVmaTemplates : athleteVmaTemplates)
-    : athleteVmaTemplates;
+    : (coachVmaTemplates.length > 0 ? coachVmaTemplates : athleteVmaTemplates);
+
+  const availableHrTemplates = isCoach
+    ? (coachHrTemplates.length > 0 ? coachHrTemplates : athleteHrTemplates)
+    : (coachHrTemplates.length > 0 ? coachHrTemplates : athleteHrTemplates);
 
   const metrics = calculateStepMetrics(
     workout.steps,
-    vma,
+    numericVma,
     activeVmaTemplates,
     userRole,
     coachVmaTemplates,
     athleteVmaTemplates,
-    fcRest,
-    fcMax,
-    athleteHrTemplates,
-    coachHrTemplates
+    numericFcRest,
+    numericFcMax,
+    availableHrTemplates,
+    coachHrTemplates,
+    athleteHrTemplates
   );
   const targetRpe = workout.rpe ? Math.min(10, Math.max(1, parseInt(workout.rpe, 10) || 5)) : 5;
   const estimatedLoad = Math.round((metrics.totalMinutes || 0) * targetRpe);
   const rpeTheme = getRpeColor(targetRpe);
 
-  const numericVma = typeof vma === "string" ? parseFloat(vma.replace(",", ".")) : Number(vma || 0);
-  const numericFcRest = typeof fcRest === "string" ? parseFloat(fcRest) : Number(fcRest || 0);
-  const numericFcMax = typeof fcMax === "string" ? parseFloat(fcMax) : Number(fcMax || 0);
-
-  const availableHrTemplates = isCoach
-    ? (coachHrTemplates.length > 0 ? coachHrTemplates : athleteHrTemplates)
-    : athleteHrTemplates;
-
-  const defaultVmaTemplate = activeVmaTemplates.find((t: any) => t.isDefault || t.is_default) || activeVmaTemplates[0];
-  const defaultHrTemplate = availableHrTemplates.find((t: any) => t.isDefault || t.is_default) || availableHrTemplates[0];
+  const defaultVmaTemplate =
+    activeVmaTemplates.find((t: any) => t.isDefault || t.is_default) || activeVmaTemplates[0];
+  const defaultHrTemplate =
+    availableHrTemplates.find((t: any) => t.isDefault || t.is_default) || availableHrTemplates[0];
 
   const hasDebrief =
     (workout.completedRpe !== undefined && workout.completedRpe !== null) ||
@@ -222,18 +253,29 @@ export const WorkoutDetail: React.FC<WorkoutDetailProps> = ({
   };
 
   const renderPaceBadge = (step: WorkoutStep) => {
+    const stepAny = step as any;
+
     // 1. Si la cible est une zone VMA
-    if (step.goalType === "vma_zone" && step.targetZoneId && defaultVmaTemplate?.zones) {
-      const selectedVmaZone = defaultVmaTemplate.zones.find((z: any, zIdx: number) => 
-        (step.targetZoneId && String(z.id) === String(step.targetZoneId)) || 
-        (step.targetZoneId && String(z.name) === String(step.targetZoneId)) ||
-        (step.targetZoneName && String(z.name) === String(step.targetZoneName)) ||
-        (String(zIdx) === String(step.targetZoneId))
+    if (step.goalType === "vma_zone" && (step.targetZoneId || stepAny.targetZoneName) && defaultVmaTemplate?.zones) {
+      const selectedVmaZone = defaultVmaTemplate.zones.find(
+        (z: any, zIdx: number) =>
+          (step.targetZoneId && String(z.id) === String(step.targetZoneId)) ||
+          (step.targetZoneId && String(z.name) === String(step.targetZoneId)) ||
+          (stepAny.targetZoneName && String(z.name) === String(stepAny.targetZoneName)) ||
+          (String(zIdx) === String(step.targetZoneId))
       );
 
       if (selectedVmaZone) {
         const { min, max } = getZoneMinMax(selectedVmaZone);
-        const computedPace = numericVma > 0 ? calculatePaceRangeFromVmaTemplates(numericVma, step.targetZoneId, step.targetZoneName, activeVmaTemplates) : null;
+        const computedPace =
+          numericVma > 0
+            ? calculatePaceRangeFromVmaTemplates(
+                numericVma,
+                step.targetZoneId,
+                stepAny.targetZoneName,
+                activeVmaTemplates
+              )
+            : null;
 
         return (
           <div className="text-right">
@@ -249,18 +291,23 @@ export const WorkoutDetail: React.FC<WorkoutDetailProps> = ({
     }
 
     // 2. Si la cible est une zone FC
-    if (step.goalType === "hr_zone" && step.targetZoneId && defaultHrTemplate?.zones) {
-      const selectedHrZone = defaultHrTemplate.zones.find((z: any, zIdx: number) => 
-        (step.targetZoneId && String(z.id) === String(step.targetZoneId)) || 
-        (step.targetZoneId && String(z.name) === String(step.targetZoneId)) ||
-        (step.targetZoneName && String(z.name) === String(step.targetZoneName)) ||
-        (String(zIdx) === String(step.targetZoneId))
+    if (step.goalType === "hr_zone" && (step.targetZoneId || stepAny.targetZoneName) && defaultHrTemplate?.zones) {
+      const selectedHrZone = defaultHrTemplate.zones.find(
+        (z: any, zIdx: number) =>
+          (step.targetZoneId && String(z.id) === String(step.targetZoneId)) ||
+          (step.targetZoneId && String(z.name) === String(step.targetZoneId)) ||
+          (stepAny.targetZoneName && String(z.name) === String(stepAny.targetZoneName)) ||
+          (String(zIdx) === String(step.targetZoneId))
       );
 
       if (selectedHrZone) {
         const { min, max } = getZoneMinMax(selectedHrZone);
-        const computedBpm = numericFcMax > 0 
-          ? calculateHrRangeFromKarvonenOrMax(numericFcRest, numericFcMax, min, max) 
+        const bpmRange =
+          numericFcMax > 0
+            ? calculateHrRangeValues(numericFcRest, numericFcMax, min, max)
+            : null;
+        const computedBpm = bpmRange
+          ? `${bpmRange.minBpm} - ${bpmRange.maxBpm} bpm`
           : `${min}% - ${max}%`;
 
         return (
@@ -491,9 +538,9 @@ export const WorkoutDetail: React.FC<WorkoutDetailProps> = ({
         {/* PROFIL D'ALLURE CHRONOLOGIQUE */}
         <PaceProfileChart
           steps={workout.steps}
-          vma={vma}
-          fcRest={fcRest}
-          fcMax={fcMax}
+          vma={numericVma}
+          fcRest={numericFcRest}
+          fcMax={numericFcMax}
           userRole={userRole}
           athleteVmaTemplates={athleteVmaTemplates}
           coachVmaTemplates={coachVmaTemplates}
