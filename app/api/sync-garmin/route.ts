@@ -69,17 +69,25 @@ const parsePaceStringToSeconds = (str: string): number | null => {
   return null;
 };
 
-const calculateBpmFromZone = (step: any, hrTemplates: any[], fcRest: number, fcMax: number) => {
-  let minPercent = 0;
-  let maxPercent = 0;
+const calculateBpmFromZone = (
+  step: any,
+  hrTemplates: any[],
+  fcRest: number,
+  fcMax: number
+): { minBpm: number; maxBpm: number } | null => {
+  let minPercent: number | undefined;
+  let maxPercent: number | undefined;
 
-  if (step.targetZoneId && hrTemplates && hrTemplates.length > 0) {
-    const defaultTemplate = hrTemplates.find((t: any) => t.isDefault || t.is_default) || hrTemplates[0];
-    const zone = defaultTemplate?.zones?.find((z: any, zIdx: number) => 
-      String(z.id) === String(step.targetZoneId) || 
-      String(z.name) === String(step.targetZoneId) ||
-      String(zIdx) === String(step.targetZoneId) ||
-      (step.targetZoneName && String(z.name) === String(step.targetZoneName))
+  if (hrTemplates && hrTemplates.length > 0 && (step.targetZoneId || step.targetZoneName)) {
+    const defaultTemplate =
+      hrTemplates.find((t: any) => t.isDefault || t.is_default) || hrTemplates[0];
+    const zone = defaultTemplate?.zones?.find(
+      (z: any, zIdx: number) =>
+        (step.targetZoneId &&
+          (String(z.id) === String(step.targetZoneId) ||
+            String(z.name) === String(step.targetZoneId) ||
+            String(zIdx) === String(step.targetZoneId))) ||
+        (step.targetZoneName && String(z.name) === String(step.targetZoneName))
     );
     if (zone) {
       const range = getZoneMinMax(zone);
@@ -88,27 +96,42 @@ const calculateBpmFromZone = (step: any, hrTemplates: any[], fcRest: number, fcM
     }
   }
 
-  if (minPercent === 0 || maxPercent === 0) {
-    minPercent = parseFloat(step.minPercent || 60);
-    maxPercent = parseFloat(step.maxPercent || 75);
+  if (minPercent === undefined || maxPercent === undefined) {
+    const rawMin = step.minPercent ?? step.fcMinPercent;
+    const rawMax = step.maxPercent ?? step.fcMaxPercent;
+    if (rawMin !== undefined && rawMax !== undefined) {
+      minPercent = parseFloat(String(rawMin));
+      maxPercent = parseFloat(String(rawMax));
+    }
   }
 
-  const maxToUse = fcMax && fcMax > 0 ? fcMax : 190;
-  const restToUse = fcRest && fcRest > 0 ? fcRest : 50;
+  if (
+    minPercent === undefined ||
+    maxPercent === undefined ||
+    Number.isNaN(minPercent) ||
+    Number.isNaN(maxPercent) ||
+    !fcMax ||
+    fcMax <= 0
+  ) {
+    return null;
+  }
 
-  let minBpm = 0;
-  let maxBpm = 0;
+  let minBpm: number;
+  let maxBpm: number;
 
-  if (maxToUse > restToUse) {
-    const reserve = maxToUse - restToUse;
-    minBpm = Math.round(restToUse + reserve * (minPercent / 100));
-    maxBpm = Math.round(restToUse + reserve * (maxPercent / 100));
+  if (fcRest > 0 && fcMax > fcRest) {
+    const reserve = fcMax - fcRest;
+    minBpm = Math.round(fcRest + reserve * (minPercent / 100));
+    maxBpm = Math.round(fcRest + reserve * (maxPercent / 100));
   } else {
-    minBpm = Math.round((minPercent / 100) * maxToUse);
-    maxBpm = Math.round((maxPercent / 100) * maxToUse);
+    minBpm = Math.round((minPercent / 100) * fcMax);
+    maxBpm = Math.round((maxPercent / 100) * fcMax);
   }
 
-  return { minBpm, maxBpm };
+  return {
+    minBpm: Math.min(minBpm, maxBpm),
+    maxBpm: Math.max(minBpm, maxBpm),
+  };
 };
 
 const extractPaceRangeInMetersPerSecond = (
@@ -131,24 +154,27 @@ const extractPaceRangeInMetersPerSecond = (
     }
   } else if (explicitMin || explicitMax) {
     const single = parsePaceStringToSeconds(explicitMin || explicitMax);
-    if (single && single >= 120 && single <= 700) {
+    if (single && single >= 120 && single <= 1200) {
       fastSec = Math.max(60, single - 5);
       slowSec = single + 5;
     }
   }
 
-  // Résolution précise via le template VMA et getZoneMinMax[cite: 5]
+  // Résolution précise via le template VMA et getZoneMinMax
   if ((!fastSec || !slowSec) && step.goalType === "vma_zone" && vma > 0) {
-    let minPct = 0;
-    let maxPct = 0;
+    let minPct: number | undefined;
+    let maxPct: number | undefined;
 
-    if (step.targetZoneId && vmaTemplates && vmaTemplates.length > 0) {
-      const defaultTemplate = vmaTemplates.find((t: any) => t.isDefault || t.is_default) || vmaTemplates[0];
-      const zone = defaultTemplate?.zones?.find((z: any, zIdx: number) => 
-        String(z.id) === String(step.targetZoneId) || 
-        String(z.name) === String(step.targetZoneId) ||
-        String(zIdx) === String(step.targetZoneId) ||
-        (step.targetZoneName && String(z.name) === String(step.targetZoneName))
+    if (vmaTemplates && vmaTemplates.length > 0 && (step.targetZoneId || step.targetZoneName)) {
+      const defaultTemplate =
+        vmaTemplates.find((t: any) => t.isDefault || t.is_default) || vmaTemplates[0];
+      const zone = defaultTemplate?.zones?.find(
+        (z: any, zIdx: number) =>
+          (step.targetZoneId &&
+            (String(z.id) === String(step.targetZoneId) ||
+              String(z.name) === String(step.targetZoneId) ||
+              String(zIdx) === String(step.targetZoneId))) ||
+          (step.targetZoneName && String(z.name) === String(step.targetZoneName))
       );
 
       if (zone) {
@@ -158,15 +184,24 @@ const extractPaceRangeInMetersPerSecond = (
       }
     }
 
-    if (minPct === 0 || maxPct === 0) {
-      minPct = parseFloat(step.minPercent || step.minVmaPercent || 70);
-    }
-    if (minPct === 0 || maxPct === 0) {
-      maxPct = parseFloat(step.maxPercent || step.maxVmaPercent || 90);
+    if (minPct === undefined || maxPct === undefined) {
+      const rawMin = step.minPercent ?? step.minVmaPercent;
+      const rawMax = step.maxPercent ?? step.maxVmaPercent;
+      if (rawMin !== undefined && rawMax !== undefined) {
+        minPct = parseFloat(String(rawMin));
+        maxPct = parseFloat(String(rawMax));
+      }
     }
 
-    if (minPct > 0 && maxPct > 0) {
-      // Conversion VMA (km/h) en m/s (divisé par 3.6)
+    if (
+      minPct !== undefined &&
+      maxPct !== undefined &&
+      !Number.isNaN(minPct) &&
+      !Number.isNaN(maxPct) &&
+      minPct > 0 &&
+      maxPct > 0
+    ) {
+      // Conversion VMA (km/h) en m/s (divisé par 3.6) -> min/max comme une allure brute
       const speedMinMs = (vma * minPct) / 100 / 3.6;
       const speedMaxMs = (vma * maxPct) / 100 / 3.6;
 
@@ -189,7 +224,9 @@ const extractPaceRangeInMetersPerSecond = (
       .filter(Boolean)
       .join(" ");
 
-    const rangeMatch = textToScan.match(/(\d{1,2})[':](\d{2})\s*(?:-|–|—|à|to|\/|\s)\s*(\d{1,2})[':](\d{2})/i);
+    const rangeMatch = textToScan.match(
+      /(\d{1,2})[':](\d{2})\s*(?:-|–|—|à|to|\/|\s)\s*(\d{1,2})[':](\d{2})/i
+    );
     if (rangeMatch) {
       const s1 = parseInt(rangeMatch[1], 10) * 60 + parseInt(rangeMatch[2], 10);
       const s2 = parseInt(rangeMatch[3], 10) * 60 + parseInt(rangeMatch[4], 10);
@@ -199,7 +236,7 @@ const extractPaceRangeInMetersPerSecond = (
       const singleMatch = textToScan.match(/(\d{1,2})[':](\d{2})/);
       if (singleMatch) {
         const s = parseInt(singleMatch[1], 10) * 60 + parseInt(singleMatch[2], 10);
-        if (s >= 120 && s <= 700) {
+        if (s >= 120 && s <= 1200) {
           fastSec = Math.max(60, s - 5);
           slowSec = s + 5;
         }
@@ -207,7 +244,7 @@ const extractPaceRangeInMetersPerSecond = (
     }
   }
 
-  if (fastSec && slowSec && fastSec >= 120 && slowSec <= 700) {
+  if (fastSec && slowSec && fastSec >= 120 && slowSec <= 1200) {
     return {
       slowSpeedMs: 1000 / slowSec,
       fastSpeedMs: 1000 / fastSec,
@@ -234,7 +271,17 @@ const getGarminStepType = (type: string) => {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { email, password, workout, testOnly, athleteVma, athleteFcRest, athleteFcMax, vmaTemplates, hrTemplates } = body || {};
+    const {
+      email,
+      password,
+      workout,
+      testOnly,
+      athleteVma,
+      athleteFcRest,
+      athleteFcMax,
+      vmaTemplates,
+      hrTemplates,
+    } = body || {};
 
     if (!email || !password) {
       return NextResponse.json({ error: "Identifiants Garmin manquants." }, { status: 400 });
@@ -257,9 +304,18 @@ export async function POST(request: Request) {
     const workoutSteps: any[] = [];
     let stepOrder = 1;
 
-    const numericVma = parseFloat(athleteVma) || 14;
-    const numericFcRest = parseFloat(athleteFcRest) || 50;
-    const numericFcMax = parseFloat(athleteFcMax) || 190;
+    const numericVma =
+      typeof athleteVma === "string"
+        ? parseFloat(athleteVma.replace(",", ".")) || 0
+        : Number(athleteVma || 0);
+    const numericFcRest =
+      typeof athleteFcRest === "string"
+        ? parseFloat(athleteFcRest.replace(",", ".")) || 0
+        : Number(athleteFcRest || 0);
+    const numericFcMax =
+      typeof athleteFcMax === "string"
+        ? parseFloat(athleteFcMax.replace(",", ".")) || 0
+        : Number(athleteFcMax || 0);
 
     const buildStepDTO = (step: any, customOrder: number) => {
       const isLapButton =
@@ -272,8 +328,6 @@ export async function POST(request: Request) {
       );
       const isTime = parsed.type === "time";
 
-      const paceRange = extractPaceRangeInMetersPerSecond(step, numericVma, vmaTemplates || []);
-
       let targetType = {
         workoutTargetTypeId: 1,
         workoutTargetTypeKey: "no.target",
@@ -284,15 +338,12 @@ export async function POST(request: Request) {
       let targetValueTwo = null;
       let stepDescription = step.description || null;
 
-      if (paceRange) {
-        targetType = {
-          workoutTargetTypeId: 6,
-          workoutTargetTypeKey: "pace.zone",
-          displayOrder: 6,
-          displayable: true,
-        };
-        targetValueOne = paceRange.slowSpeedMs;
-        targetValueTwo = paceRange.fastSpeedMs;
+      if (step.goalType === "rpe") {
+        // RPE uniquement en commentaire : pas de cible d'allure ou de FC
+        if (step.targetRpe) {
+          const rpeComment = `RPE Cible : ${step.targetRpe}/10`;
+          stepDescription = stepDescription ? `${stepDescription} - ${rpeComment}` : rpeComment;
+        }
       } else if (step.goalType === "hr_zone") {
         const bpmRange = calculateBpmFromZone(step, hrTemplates || [], numericFcRest, numericFcMax);
         if (bpmRange) {
@@ -305,9 +356,18 @@ export async function POST(request: Request) {
           targetValueOne = bpmRange.minBpm;
           targetValueTwo = bpmRange.maxBpm;
         }
-      } else if (step.goalType === "rpe" && step.targetRpe) {
-        const rpeComment = `RPE Cible : ${step.targetRpe}/10`;
-        stepDescription = stepDescription ? `${stepDescription} - ${rpeComment}` : rpeComment;
+      } else {
+        const paceRange = extractPaceRangeInMetersPerSecond(step, numericVma, vmaTemplates || []);
+        if (paceRange) {
+          targetType = {
+            workoutTargetTypeId: 6,
+            workoutTargetTypeKey: "pace.zone",
+            displayOrder: 6,
+            displayable: true,
+          };
+          targetValueOne = paceRange.slowSpeedMs;
+          targetValueTwo = paceRange.fastSpeedMs;
+        }
       }
 
       if (step.targetRpe && !stepDescription?.includes("RPE")) {
@@ -424,7 +484,9 @@ export async function POST(request: Request) {
     }
 
     if (workout.rpe && !workoutDesc.includes("RPE")) {
-      workoutDesc = workoutDesc ? `${workoutDesc} - RPE global : ${workout.rpe}/10` : `RPE global : ${workout.rpe}/10`;
+      workoutDesc = workoutDesc
+        ? `${workoutDesc} - RPE global : ${workout.rpe}/10`
+        : `RPE global : ${workout.rpe}/10`;
     }
 
     const payload = {

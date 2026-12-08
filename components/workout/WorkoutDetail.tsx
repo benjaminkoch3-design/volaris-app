@@ -155,7 +155,16 @@ export const WorkoutDetail: React.FC<WorkoutDetailProps> = ({
         const res = await fetch("/api/sync-garmin", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: savedEmail, password: savedPwd, workout }),
+          body: JSON.stringify({
+            email: savedEmail,
+            password: savedPwd,
+            workout,
+            athleteVma: numericVma || undefined,
+            athleteFcRest: numericFcRest || undefined,
+            athleteFcMax: numericFcMax || undefined,
+            vmaTemplates: activeVmaTemplates,
+            hrTemplates: availableHrTemplates,
+          }),
         });
 
         const data = await res.json();
@@ -187,7 +196,16 @@ export const WorkoutDetail: React.FC<WorkoutDetailProps> = ({
         const res = await fetch("/api/sync-coros", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: savedEmail, password: savedPwd, workout }),
+          body: JSON.stringify({
+            email: savedEmail,
+            password: savedPwd,
+            workout,
+            athleteVma: numericVma || undefined,
+            athleteFcRest: numericFcRest || undefined,
+            athleteFcMax: numericFcMax || undefined,
+            vmaTemplates: activeVmaTemplates,
+            hrTemplates: availableHrTemplates,
+          }),
         });
 
         const data = await res.json();
@@ -535,4 +553,4 @@ export const WorkoutDetail: React.FC<WorkoutDetailProps> = ({
       </div>
     </div>
   );
-}
+};

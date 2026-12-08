@@ -308,6 +308,50 @@ export const getZoneMinMax = (zone: any) => {
   return { min, max };
 };
 
+export const calculateHrRangeValues = (
+  fcRestVal: number | string | undefined,
+  fcMaxVal: number | string | undefined,
+  minPercent?: number,
+  maxPercent?: number
+): { minBpm: number; maxBpm: number } | null => {
+  const maxToUse =
+    typeof fcMaxVal === "string"
+      ? parseFloat(fcMaxVal.replace(",", "."))
+      : Number(fcMaxVal || 0);
+  const restToUse =
+    typeof fcRestVal === "string"
+      ? parseFloat(fcRestVal.replace(",", "."))
+      : Number(fcRestVal || 0);
+
+  if (
+    minPercent === undefined ||
+    maxPercent === undefined ||
+    Number.isNaN(minPercent) ||
+    Number.isNaN(maxPercent) ||
+    !maxToUse ||
+    maxToUse <= 0
+  ) {
+    return null;
+  }
+
+  let minBpm: number;
+  let maxBpm: number;
+
+  if (restToUse > 0 && maxToUse > restToUse) {
+    const reserve = maxToUse - restToUse;
+    minBpm = Math.round(restToUse + reserve * (minPercent / 100));
+    maxBpm = Math.round(restToUse + reserve * (maxPercent / 100));
+  } else {
+    minBpm = Math.round((minPercent / 100) * maxToUse);
+    maxBpm = Math.round((maxPercent / 100) * maxToUse);
+  }
+
+  return {
+    minBpm: Math.min(minBpm, maxBpm),
+    maxBpm: Math.max(minBpm, maxBpm),
+  };
+};
+
 export const calculatePaceRangeFromVmaTemplates = (
   vmaVal: number,
   targetZoneId?: string,
