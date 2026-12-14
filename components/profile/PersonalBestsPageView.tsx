@@ -1,6 +1,6 @@
 // src/components/profile/PersonalBestsPageView.tsx
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { Race } from "../../types";
 import { parseDistanceTextToMeters, getPerformanceScoreForRecord } from "../../utils/vdot";
 
@@ -10,13 +10,32 @@ interface PersonalBestsPageViewProps {
   onOpenRaceList?: () => void;
 }
 
-type StandardFormat = "5 km" | "10 km" | "Semi-Marathon" | "Marathon";
+type DisciplineTab = "route" | "piste" | "trail" | "nature";
+type RoadFormat = "5 km" | "10 km" | "Semi-Marathon" | "Marathon";
+type TrackFormat = "400 m" | "800 m" | "1500 m" | "3000 m" | "5000 m" | "10000 m";
+type DistanceFormat = RoadFormat | TrackFormat;
 
-const FORMATS: { key: StandardFormat; label: string }[] = [
+const DISCIPLINES: { key: DisciplineTab; label: string }[] = [
+  { key: "route", label: "Routes" },
+  { key: "piste", label: "Pistes" },
+  { key: "trail", label: "Trail" },
+  { key: "nature", label: "Course nature" },
+];
+
+const ROAD_FORMATS: { key: RoadFormat; label: string }[] = [
   { key: "5 km", label: "5 km" },
   { key: "10 km", label: "10 km" },
   { key: "Semi-Marathon", label: "Semi-Marathon" },
   { key: "Marathon", label: "Marathon" },
+];
+
+const TRACK_FORMATS: { key: TrackFormat; label: string }[] = [
+  { key: "400 m", label: "400 m" },
+  { key: "800 m", label: "800 m" },
+  { key: "1500 m", label: "1500 m" },
+  { key: "3000 m", label: "3000 m" },
+  { key: "5000 m", label: "5000 m" },
+  { key: "10000 m", label: "10000 m" },
 ];
 
 const timeToSeconds = (timeStr: string): number => {
@@ -36,14 +55,37 @@ const formatSeconds = (totalSec: number): string => {
   return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 };
 
-const matchesStandardFormat = (race: Race, targetFormat: StandardFormat): boolean => {
+const normalizeDistToken = (str: string): string => {
+  return str.trim().toLowerCase().replace(/\s+/g, " ");
+};
+
+const matchesFormatForDiscipline = (
+  race: Race,
+  discipline: "route" | "piste",
+  targetFormat: DistanceFormat
+): boolean => {
   if (!race.distance) return false;
-  if (race.category === "trail" || race.category === "nature") return false;
-  const normalized = race.distance.trim().toLowerCase();
-  if (targetFormat === "5 km") return normalized === "5 km" || normalized === "5000 m" || normalized === "5k";
-  if (targetFormat === "10 km") return normalized === "10 km" || normalized === "10000 m" || normalized === "10k";
-  if (targetFormat === "Semi-Marathon") return normalized === "semi-marathon" || normalized === "semi";
-  if (targetFormat === "Marathon") return normalized === "marathon";
+  const raceDisc = race.category || "route";
+  if (raceDisc !== discipline) return false;
+
+  const norm = normalizeDistToken(race.distance);
+
+  if (discipline === "route") {
+    if (targetFormat === "5 km") return norm === "5 km" || norm === "5000 m" || norm === "5k";
+    if (targetFormat === "10 km") return norm === "10 km" || norm === "10000 m" || norm === "10k";
+    if (targetFormat === "Semi-Marathon") return norm === "semi-marathon" || norm === "semi";
+    if (targetFormat === "Marathon") return norm === "marathon";
+    return false;
+  }
+
+  // Piste
+  if (targetFormat === "400 m") return norm === "400 m" || norm === "400m";
+  if (targetFormat === "800 m") return norm === "800 m" || norm === "800m";
+  if (targetFormat === "1500 m") return norm === "1500 m" || norm === "1500m" || norm === "1 500 m";
+  if (targetFormat === "3000 m") return norm === "3000 m" || norm === "3000m" || norm === "3 000 m";
+  if (targetFormat === "5000 m") return norm === "5000 m" || norm === "5000m" || norm === "5 000 m" || norm === "5 km";
+  if (targetFormat === "10000 m") return norm === "10000 m" || norm === "10000m" || norm === "10 000 m" || norm === "10 km";
+
   return false;
 };
 
@@ -52,13 +94,34 @@ export const PersonalBestsPageView: React.FC<PersonalBestsPageViewProps> = ({
   onBack,
   onOpenRaceList,
 }) => {
-  const [selectedFormat, setSelectedFormat] = useState<StandardFormat>("10 km");
+  const [selectedDiscipline, setSelectedDiscipline] = useState<DisciplineTab>("route");
+  const [selectedRoadFormat, setSelectedRoadFormat] = useState<RoadFormat>("10 km");
+  const [selectedTrackFormat, setSelectedTrackFormat] = useState<TrackFormat>("1500 m");
 
-  // Regroupement des courses par distance et par année
+  useEffect(() => {
+    if (selectedDiscipline === "route" && !selectedRoadFormat) {
+      setSelectedRoadFormat("10 km");
+    }
+    if (selectedDiscipline === "piste" && !selectedTrackFormat) {
+      setSelectedTrackFormat("1500 m");
+    }
+  }, [selectedDiscipline, selectedRoadFormat, selectedTrackFormat]);
+
+  const activeFormatLabel: string =
+    selectedDiscipline === "route" ? selectedRoadFormat : selectedTrackFormat;
+
   const statsByFormat = useMemo(() => {
+    if (selectedDiscipline !== "route" && selectedDiscipline !== "piste") {
+      return { absoluteBest: null, yearlyProgression: [] };
+    }
+
     const validRaces = races.filter((r) => {
       const sec = timeToSeconds(r.time);
-      return matchesStandardFormat(r, selectedFormat) && sec > 0 && r.date;
+      return (
+        matchesFormatForDiscipline(r, selectedDiscipline, activeFormatLabel as DistanceFormat) &&
+        sec > 0 &&
+        r.date
+      );
     });
 
     if (validRaces.length === 0) {
@@ -97,7 +160,7 @@ export const PersonalBestsPageView: React.FC<PersonalBestsPageViewProps> = ({
     });
 
     return { absoluteBest, yearlyProgression };
-  }, [races, selectedFormat]);
+  }, [races, selectedDiscipline, activeFormatLabel]);
 
   const { absoluteBest, yearlyProgression } = statsByFormat;
 
@@ -120,7 +183,6 @@ export const PersonalBestsPageView: React.FC<PersonalBestsPageViewProps> = ({
 
     const points = yearlyProgression.map((d, idx) => {
       const x = margin.left + (idx / (yearlyProgression.length - 1)) * innerWidth;
-      // Inversion : le meilleur temps (plus petit) est en haut du graphe
       const y = margin.top + ((d.seconds - yMin) / (yMax - yMin)) * innerHeight;
       return { ...d, x, y };
     });
@@ -135,6 +197,9 @@ export const PersonalBestsPageView: React.FC<PersonalBestsPageViewProps> = ({
     absoluteBest && distMeters > 0
       ? getPerformanceScoreForRecord(distMeters, absoluteBest.time)
       : null;
+
+  const isComingSoonDiscipline =
+    selectedDiscipline === "trail" || selectedDiscipline === "nature";
 
   return (
     <div className="space-y-6 w-full font-sans animate-fadeIn pb-12">
@@ -172,36 +237,92 @@ export const PersonalBestsPageView: React.FC<PersonalBestsPageViewProps> = ({
         )}
       </div>
 
-      {/* SÉLECTEUR DE DISTANCE */}
+      {/* CASES DISCIPLINES : ROUTES, PISTES, TRAIL, COURSE NATURE */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        {FORMATS.map((fmt) => {
-          const isSelected = selectedFormat === fmt.key;
+        {DISCIPLINES.map((disc) => {
+          const isSelected = selectedDiscipline === disc.key;
           return (
             <button
-              key={fmt.key}
+              key={disc.key}
               type="button"
-              onClick={() => setSelectedFormat(fmt.key)}
-              className={`py-3 px-4 rounded-2xl text-xs font-black uppercase tracking-wider transition cursor-pointer border flex items-center justify-center gap-2 ${
+              onClick={() => setSelectedDiscipline(disc.key)}
+              className={`py-2.5 px-3 rounded-2xl text-xs font-black uppercase tracking-wider transition cursor-pointer border flex items-center justify-center ${
                 isSelected
-                  ? "bg-[#CF9A61] text-stone-950 border-[#CF9A61] shadow-lg"
-                  : "bg-stone-900 text-stone-400 border-stone-800 hover:border-stone-700 hover:text-stone-200"
+                  ? "bg-stone-100 text-stone-950 border-stone-100 shadow-md"
+                  : "bg-stone-950 text-stone-400 border-stone-800 hover:border-stone-700 hover:text-stone-200"
               }`}
             >
-              <span>⚡</span>
-              <span>{fmt.label}</span>
+              <span>{disc.label}</span>
             </button>
           );
         })}
       </div>
 
+      {/* SÉLECTEUR DE DISTANCE SELON DISCIPLINE */}
+      {selectedDiscipline === "route" && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {ROAD_FORMATS.map((fmt) => {
+            const isSelected = selectedRoadFormat === fmt.key;
+            return (
+              <button
+                key={fmt.key}
+                type="button"
+                onClick={() => setSelectedRoadFormat(fmt.key)}
+                className={`py-3 px-4 rounded-2xl text-xs font-black uppercase tracking-wider transition cursor-pointer border flex items-center justify-center gap-2 ${
+                  isSelected
+                    ? "bg-[#CF9A61] text-stone-950 border-[#CF9A61] shadow-lg"
+                    : "bg-stone-900 text-stone-400 border-stone-800 hover:border-stone-700 hover:text-stone-200"
+                }`}
+              >
+                <span>⚡</span>
+                <span>{fmt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {selectedDiscipline === "piste" && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+          {TRACK_FORMATS.map((fmt) => {
+            const isSelected = selectedTrackFormat === fmt.key;
+            return (
+              <button
+                key={fmt.key}
+                type="button"
+                onClick={() => setSelectedTrackFormat(fmt.key)}
+                className={`py-3 px-3 rounded-2xl text-xs font-black uppercase tracking-wider transition cursor-pointer border flex items-center justify-center gap-1.5 ${
+                  isSelected
+                    ? "bg-[#CF9A61] text-stone-950 border-[#CF9A61] shadow-lg"
+                    : "bg-stone-900 text-stone-400 border-stone-800 hover:border-stone-700 hover:text-stone-200"
+                }`}
+              >
+                <span>⚡</span>
+                <span>{fmt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* CONTENU PRINCIPAL */}
-      {!absoluteBest ? (
+      {isComingSoonDiscipline ? (
+        <div className="bg-stone-900 border border-stone-800 rounded-3xl p-8 text-center space-y-2 shadow-xl">
+          <p className="text-xs font-black uppercase tracking-wider text-[#CF9A61]">
+            {selectedDiscipline === "trail" ? "Trail" : "Course nature"}
+          </p>
+          <p className="text-xs text-stone-400">
+            L'évolution dédiée pour cette discipline sera configurée à l'étape suivante.
+          </p>
+        </div>
+      ) : !absoluteBest ? (
         <div className="bg-stone-900 border border-stone-800 rounded-3xl p-8 text-center space-y-3 shadow-xl">
           <div className="w-12 h-12 bg-[#CF9A61]/10 border border-[#CF9A61]/30 rounded-2xl flex items-center justify-center mx-auto text-[#CF9A61] text-xl">
             ⏱️
           </div>
           <p className="text-xs text-stone-400">
-            Aucune course officielle enregistrée sur <strong>{selectedFormat}</strong>.
+            Aucune course enregistrée sur <strong>{activeFormatLabel}</strong> (
+            {selectedDiscipline === "route" ? "Route" : "Piste"}).
           </p>
         </div>
       ) : (
@@ -211,7 +332,7 @@ export const PersonalBestsPageView: React.FC<PersonalBestsPageViewProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-800 pb-3">
               <div>
                 <span className="text-[10px] font-black uppercase text-[#CF9A61] tracking-widest block">
-                  Meilleure marque absolue • {selectedFormat}
+                  Meilleure marque absolue • {activeFormatLabel}
                 </span>
                 <div className="text-3xl md:text-4xl font-black text-stone-100 font-mono tracking-tight mt-1">
                   ⏱️ {absoluteBest.time}
@@ -240,7 +361,8 @@ export const PersonalBestsPageView: React.FC<PersonalBestsPageViewProps> = ({
                   {absoluteBest.name}
                 </h4>
                 <div className="text-xs text-stone-400 font-mono mt-0.5">
-                  Le {absoluteBest.date} • {absoluteBest.category || "Route"}
+                  Le {absoluteBest.date} •{" "}
+                  {absoluteBest.category === "piste" ? "Piste" : "Route"}
                 </div>
               </div>
 
@@ -275,7 +397,6 @@ export const PersonalBestsPageView: React.FC<PersonalBestsPageViewProps> = ({
                   viewBox={`0 0 ${graphData.width} ${graphData.height}`}
                   className="w-full h-56 select-none"
                 >
-                  {/* Ligne de courbe */}
                   <path
                     d={graphData.pathD}
                     fill="none"
@@ -285,10 +406,8 @@ export const PersonalBestsPageView: React.FC<PersonalBestsPageViewProps> = ({
                     strokeLinejoin="round"
                   />
 
-                  {/* Points et étiquettes */}
                   {graphData.points.map((p) => (
                     <g key={p.year}>
-                      {/* Ligne repère verticale */}
                       <line
                         x1={p.x}
                         y1={p.y}
@@ -299,7 +418,6 @@ export const PersonalBestsPageView: React.FC<PersonalBestsPageViewProps> = ({
                         strokeWidth="1"
                       />
 
-                      {/* Point */}
                       <circle
                         cx={p.x}
                         cy={p.y}
@@ -309,7 +427,6 @@ export const PersonalBestsPageView: React.FC<PersonalBestsPageViewProps> = ({
                         strokeWidth="3"
                       />
 
-                      {/* Bulle Chrono */}
                       <text
                         x={p.x}
                         y={p.y - 12}
@@ -322,7 +439,6 @@ export const PersonalBestsPageView: React.FC<PersonalBestsPageViewProps> = ({
                         {formatSeconds(p.seconds)}
                       </text>
 
-                      {/* Année en bas */}
                       <text
                         x={p.x}
                         y={graphData.height - 12}
@@ -339,7 +455,7 @@ export const PersonalBestsPageView: React.FC<PersonalBestsPageViewProps> = ({
               </div>
             ) : (
               <div className="py-6 text-center text-xs text-stone-500 italic bg-stone-950/50 rounded-2xl border border-stone-800">
-                Il faut au moins 2 années différentes de courses sur {selectedFormat} pour tracer le graphique d'évolution.
+                Il faut au moins 2 années différentes de courses sur {activeFormatLabel} pour tracer le graphique d'évolution.
               </div>
             )}
           </div>
@@ -353,7 +469,7 @@ export const PersonalBestsPageView: React.FC<PersonalBestsPageViewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {yearlyProgression.map((item, idx) => {
                 const prev = idx > 0 ? yearlyProgression[idx - 1] : null;
-                const diffSec = prev ? prev.seconds - item.seconds : 0; // positif = gain de temps
+                const diffSec = prev ? prev.seconds - item.seconds : 0;
 
                 return (
                   <div
