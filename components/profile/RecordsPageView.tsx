@@ -106,7 +106,10 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
     }
   };
 
-  const handleOpenAdd = (defaultCategory: RaceDiscipline = selectedType, defaultDist?: string) => {
+  const handleOpenAdd = (
+    defaultCategory: RaceDiscipline = selectedType,
+    defaultGroupValue?: string
+  ) => {
     setEditingRaceId(null);
     setFormName("");
     setFormCategory(defaultCategory);
@@ -119,19 +122,23 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
     setFormUtmb("");
 
     if (defaultCategory === "route") {
-      const target = defaultDist || "10 km";
+      const target = defaultGroupValue || "10 km";
       const isPreset = ROAD_DISTANCES.includes(target);
       setFormDistancePreset(isPreset ? target : "custom");
       setFormCustomDistance(isPreset ? "" : target);
     } else if (defaultCategory === "piste") {
-      const target = defaultDist || "1500 m";
+      const target = defaultGroupValue || "1500 m";
       const isPreset = TRACK_DISTANCES.includes(target);
       setFormDistancePreset(isPreset ? target : "custom");
       setFormCustomDistance(isPreset ? "" : target);
     } else {
       setFormDistancePreset("manual");
-      setFormCustomDistance(defaultDist || "");
-      setFormTrailCategory("20K");
+      setFormCustomDistance("");
+      setFormTrailCategory(
+        defaultGroupValue && TRAIL_NATURE_CATEGORIES.includes(defaultGroupValue)
+          ? defaultGroupValue
+          : "20K"
+      );
     }
 
     setShowAddForm(true);
@@ -158,7 +165,7 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
       setFormCustomDistance(race.distance || "");
       const savedTrailCat = (race as any).raceCategory;
       setFormTrailCategory(
-        savedTrailCat && TRAIL_NATURE_CATEGORIES.includes(savedTrailCat) ? savedTrailCat : "20K"
+        savedTrailCat && TRAIL_NATURE_CATEGORIES.includes(savedTrailCat) ? savedTrailCat : "Autres"
       );
     }
 
@@ -223,31 +230,43 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
     }
   };
 
-  // Classification hermétique par discipline sélectionnée, puis par distance exacte définie dans le formulaire
-  const groupedByDistance = useMemo(() => {
+  // Classification hermétique :
+  // - Route & Piste : regroupées par distance exacte définie
+  // - Trail & Course nature : regroupées par catégorie (20K, 50K, 100K, 100M, Autres)
+  const groupedRaces = useMemo(() => {
     const filtered = races.filter((r) => (r.category || "route") === selectedType);
+    const isTrailOrNatureTab = selectedType === "trail" || selectedType === "nature";
 
     const groupsMap = new Map<string, { label: string; items: Race[] }>();
 
     filtered.forEach((race) => {
-      const rawDist = (race.distance || "Non définie").trim();
-      const key = rawDist.toLowerCase();
-      if (!groupsMap.has(key)) {
-        groupsMap.set(key, { label: rawDist, items: [] });
+      if (isTrailOrNatureTab) {
+        const rawCat = ((race as any).raceCategory || "Autres").trim();
+        const matchedCat =
+          TRAIL_NATURE_CATEGORIES.find((c) => c.toLowerCase() === rawCat.toLowerCase()) || "Autres";
+        if (!groupsMap.has(matchedCat)) {
+          groupsMap.set(matchedCat, { label: matchedCat, items: [] });
+        }
+        groupsMap.get(matchedCat)!.items.push(race);
+      } else {
+        const rawDist = (race.distance || "Non définie").trim();
+        const key = rawDist.toLowerCase();
+        if (!groupsMap.has(key)) {
+          groupsMap.set(key, { label: rawDist, items: [] });
+        }
+        groupsMap.get(key)!.items.push(race);
       }
-      groupsMap.get(key)!.items.push(race);
     });
 
-    const presetsOrder =
-      selectedType === "route"
-        ? ROAD_DISTANCES
-        : selectedType === "piste"
-        ? TRACK_DISTANCES
-        : [];
+    const presetsOrder = isTrailOrNatureTab
+      ? TRAIL_NATURE_CATEGORIES
+      : selectedType === "route"
+      ? ROAD_DISTANCES
+      : TRACK_DISTANCES;
 
     const orderedEntries = Array.from(groupsMap.entries()).sort(([keyA, groupA], [keyB, groupB]) => {
-      const idxA = presetsOrder.findIndex((p) => p.toLowerCase() === keyA);
-      const idxB = presetsOrder.findIndex((p) => p.toLowerCase() === keyB);
+      const idxA = presetsOrder.findIndex((p) => p.toLowerCase() === keyA.toLowerCase());
+      const idxB = presetsOrder.findIndex((p) => p.toLowerCase() === keyB.toLowerCase());
 
       if (idxA !== -1 && idxB !== -1) return idxA - idxB;
       if (idxA !== -1) return -1;
@@ -587,7 +606,7 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
         })}
       </div>
 
-      {/* LISTE DES COURSES PAR TYPE PUIS PAR DISTANCE DÉFINIE */}
+      {/* LISTE DES COURSES : PAR DISTANCE (ROUTE/PISTE) OU PAR CATÉGORIE (TRAIL/NATURE) */}
       {totalDisciplineCount === 0 ? (
         <div className="bg-stone-900 border border-stone-800 rounded-3xl p-8 text-center space-y-2 shadow-xl">
           <p className="text-xs text-stone-400 font-bold uppercase tracking-wider">
@@ -596,7 +615,7 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
         </div>
       ) : (
         <div className="space-y-8">
-          {groupedByDistance.map((group) => (
+          {groupedRaces.map((group) => (
             <div key={group.label} className="space-y-3">
               <div className="flex items-center justify-between border-b border-stone-800/80 pb-2 px-1">
                 <div className="flex items-baseline gap-2.5">
@@ -623,7 +642,6 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
                 {group.items.map((race) => {
                   const isTrailOrNature = race.category === "trail" || race.category === "nature";
                   const raceYear = extractYear(race.date);
-                  const trailCat = (race as any).raceCategory;
 
                   return (
                     <div
@@ -638,10 +656,10 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
 
                         <div className="flex items-center gap-2 flex-wrap text-[11px] text-stone-400 font-mono">
                           {raceYear && <span>{raceYear}</span>}
-                          {isTrailOrNature && trailCat && (
+                          {isTrailOrNature && race.distance && (
                             <>
                               {raceYear && <span>•</span>}
-                              <span className="text-[#CF9A61] font-bold">{trailCat}</span>
+                              <span className="font-bold text-stone-300">{race.distance}</span>
                             </>
                           )}
                           {isTrailOrNature && race.elevationGain ? (
