@@ -88,25 +88,19 @@ const getLocalDateString = (): string => {
 
 const getRecordKeyFromDistance = (distanceStr: string): string | null => {
   if (!distanceStr) return null;
-  const lower = distanceStr.toLowerCase().trim();
-  if (lower.includes("semi") || lower.includes("21.1")) return "rSemi";
-  if (lower.includes("marathon") && !lower.includes("semi")) return "rMarathon";
-  if (lower.includes("10k") || lower.includes("10 km") || lower.includes("10000")) return "r10k";
-  if (lower.includes("5k") || lower.includes("5 km") || lower.includes("5000")) return "r5k";
-  
-  const m = parseDistanceTextToMeters(distanceStr);
-  if (m >= 4500 && m <= 5500) return "r5k";
-  if (m >= 9500 && m <= 10500) return "r10k";
-  if (m >= 20000 && m <= 22000) return "rSemi";
-  if (m >= 41000 && m <= 43000) return "rMarathon";
+  const normalized = distanceStr.toLowerCase().trim();
+  if (normalized === "semi-marathon" || normalized === "semi" || normalized === "21.1 km") return "rSemi";
+  if (normalized === "marathon") return "rMarathon";
+  if (normalized === "10 km" || normalized === "10k" || normalized === "10000 m") return "r10k";
+  if (normalized === "5 km" || normalized === "5k" || normalized === "5000 m") return "r5k";
   return null;
 };
 
 const deriveRecordsFromRaces = (racesList: Race[], existingRecords: Record<string, string> = {}): Record<string, string> => {
   const newRecords = { ...existingRecords };
-  
+
   racesList.forEach((r) => {
-    if (!r.time || r.category === "trail") return;
+    if (!r.time || (r.category && r.category !== "route" && r.category !== "piste")) return;
     const key = getRecordKeyFromDistance(r.distance);
     if (!key) return;
 

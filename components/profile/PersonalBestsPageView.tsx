@@ -36,14 +36,15 @@ const formatSeconds = (totalSec: number): string => {
   return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 };
 
-const getDistanceCategory = (distanceStr: string): StandardFormat | null => {
-  if (!distanceStr) return null;
-  const m = parseDistanceTextToMeters(distanceStr);
-  if (m >= 4800 && m <= 5200) return "5 km";
-  if (m >= 9800 && m <= 10200) return "10 km";
-  if (m >= 20900 && m <= 21300) return "Semi-Marathon";
-  if (m >= 41800 && m <= 42500) return "Marathon";
-  return null;
+const matchesStandardFormat = (race: Race, targetFormat: StandardFormat): boolean => {
+  if (!race.distance) return false;
+  if (race.category === "trail" || race.category === "nature") return false;
+  const normalized = race.distance.trim().toLowerCase();
+  if (targetFormat === "5 km") return normalized === "5 km" || normalized === "5000 m" || normalized === "5k";
+  if (targetFormat === "10 km") return normalized === "10 km" || normalized === "10000 m" || normalized === "10k";
+  if (targetFormat === "Semi-Marathon") return normalized === "semi-marathon" || normalized === "semi";
+  if (targetFormat === "Marathon") return normalized === "marathon";
+  return false;
 };
 
 export const PersonalBestsPageView: React.FC<PersonalBestsPageViewProps> = ({
@@ -56,9 +57,8 @@ export const PersonalBestsPageView: React.FC<PersonalBestsPageViewProps> = ({
   // Regroupement des courses par distance et par année
   const statsByFormat = useMemo(() => {
     const validRaces = races.filter((r) => {
-      const cat = getDistanceCategory(r.distance);
       const sec = timeToSeconds(r.time);
-      return cat === selectedFormat && sec > 0 && r.date;
+      return matchesStandardFormat(r, selectedFormat) && sec > 0 && r.date;
     });
 
     if (validRaces.length === 0) {

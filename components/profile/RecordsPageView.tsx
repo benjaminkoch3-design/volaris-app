@@ -3,7 +3,6 @@
 
 import React, { useState, useMemo } from "react";
 import { Race } from "../../types";
-import { parseDistanceTextToMeters } from "../../utils/vdot";
 
 interface RecordsPageViewProps {
   races: Race[];
@@ -14,50 +13,18 @@ interface RecordsPageViewProps {
   isReadOnly?: boolean;
 }
 
-type StandardDistanceCategory = "5 km" | "10 km" | "Semi-Marathon" | "Marathon" | "Autres distances";
+type RaceDiscipline = "route" | "piste" | "trail" | "nature";
 
-const CATEGORY_TABS: { key: "all" | "route" | "piste" | "trail" | "nature"; label: string }[] = [
-  { key: "all", label: "Toutes les épreuves" },
+const DISCIPLINE_TABS: { key: RaceDiscipline; label: string }[] = [
   { key: "route", label: "Route" },
   { key: "piste", label: "Piste" },
   { key: "trail", label: "Trail" },
   { key: "nature", label: "Course nature" },
 ];
 
-// Fonction robuste pour catégoriser sans erreur (résout le bug des semi/marathons dans "Autres")
-const getStandardDistanceCategory = (distanceStr: string): StandardDistanceCategory => {
-  if (!distanceStr) return "Autres distances";
-  const lower = distanceStr.toLowerCase().trim();
-
-  if (lower.includes("semi") || lower.includes("21.1") || lower.includes("21 km")) {
-    return "Semi-Marathon";
-  }
-  if (lower.includes("marathon") && !lower.includes("semi")) {
-    return "Marathon";
-  }
-  if (lower.includes("10k") || lower.includes("10 km") || lower.includes("10000")) {
-    return "10 km";
-  }
-  if (lower.includes("5k") || lower.includes("5 km") || lower.includes("5000")) {
-    return "5 km";
-  }
-
-  const meters = parseDistanceTextToMeters(distanceStr);
-  if (meters >= 4500 && meters <= 5500) return "5 km";
-  if (meters >= 9500 && meters <= 10500) return "10 km";
-  if (meters >= 20000 && meters <= 22000) return "Semi-Marathon";
-  if (meters >= 41000 && meters <= 43000) return "Marathon";
-
-  return "Autres distances";
-};
-
-const DISTANCE_PRIORITY: Record<StandardDistanceCategory, number> = {
-  "5 km": 1,
-  "10 km": 2,
-  "Semi-Marathon": 3,
-  "Marathon": 4,
-  "Autres distances": 5,
-};
+const ROAD_DISTANCES = ["5 km", "10 km", "Semi-Marathon", "Marathon"];
+const TRACK_DISTANCES = ["400 m", "800 m", "1500 m", "3000 m", "5000 m", "10000 m"];
+const TRAIL_NATURE_CATEGORIES = ["20K", "50K", "100K", "100M", "Autres"];
 
 const timeToSeconds = (h: number, m: number, s: number): number => {
   return (h || 0) * 3600 + (m || 0) * 60 + (s || 0);
@@ -88,6 +55,12 @@ const extractYear = (dateStr?: string) => {
   return parts[0]?.length === 4 ? parts[0] : parts[parts.length - 1] || "";
 };
 
+const getDefaultDistanceForDiscipline = (disc: RaceDiscipline): string => {
+  if (disc === "route") return "10 km";
+  if (disc === "piste") return "1500 m";
+  return "";
+};
+
 export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
   races,
   onBack,
@@ -96,16 +69,17 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
   onDeleteRace,
   isReadOnly = false,
 }) => {
-  const [selectedType, setSelectedType] = useState<"all" | "route" | "piste" | "trail" | "nature">("all");
+  const [selectedType, setSelectedType] = useState<RaceDiscipline>("route");
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingRaceId, setEditingRaceId] = useState<string | null>(null);
   const [inspectingRace, setInspectingRace] = useState<Race | null>(null);
 
   // Formulaire de saisie
   const [formName, setFormName] = useState("");
-  const [formCategory, setFormCategory] = useState<"route" | "piste" | "trail" | "nature">("route");
+  const [formCategory, setFormCategory] = useState<RaceDiscipline>("route");
   const [formDistancePreset, setFormDistancePreset] = useState("10 km");
   const [formCustomDistance, setFormCustomDistance] = useState("");
+  const [formTrailCategory, setFormTrailCategory] = useState("20K");
   const [formDate, setFormDate] = useState(new Date().toISOString().split("T")[0]);
   const [formHours, setFormHours] = useState("");
   const [formMinutes, setFormMinutes] = useState("");
@@ -114,13 +88,28 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
   const [formRank, setFormRank] = useState("");
   const [formUtmb, setFormUtmb] = useState("");
 
-  const handleOpenAdd = (defaultDist = "10 km", defaultCategory: "route" | "piste" | "trail" | "nature" = "route") => {
+  const handleDisciplineChange = (nextDisc: RaceDiscipline) => {
+    setFormCategory(nextDisc);
+    if (nextDisc === "route") {
+      setFormDistancePreset("10 km");
+      setFormCustomDistance("");
+    } else if (nextDisc === "piste") {
+      setFormDistancePreset("1500 m");
+      setFormCustomDistance("");
+    } else {
+      setFormDistancePreset("manual");
+      setFormCustomDistance("");
+      setFormTrailCategory("20K");
+    }
+    if (nextDisc === "piste") {
+      setFormElevation("");
+    }
+  };
+
+  const handleOpenAdd = (defaultCategory: RaceDiscipline = selectedType, defaultDist?: string) => {
     setEditingRaceId(null);
     setFormName("");
     setFormCategory(defaultCategory);
-    const validPresets = ["5 km", "10 km", "Semi-Marathon", "Marathon"];
-    setFormDistancePreset(validPresets.includes(defaultDist) ? defaultDist : "custom");
-    setFormCustomDistance(validPresets.includes(defaultDist) ? "" : defaultDist);
     setFormDate(new Date().toISOString().split("T")[0]);
     setFormHours("");
     setFormMinutes("");
@@ -128,29 +117,74 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
     setFormElevation("");
     setFormRank("");
     setFormUtmb("");
+
+    if (defaultCategory === "route") {
+      const target = defaultDist || "10 km";
+      const isPreset = ROAD_DISTANCES.includes(target);
+      setFormDistancePreset(isPreset ? target : "custom");
+      setFormCustomDistance(isPreset ? "" : target);
+    } else if (defaultCategory === "piste") {
+      const target = defaultDist || "1500 m";
+      const isPreset = TRACK_DISTANCES.includes(target);
+      setFormDistancePreset(isPreset ? target : "custom");
+      setFormCustomDistance(isPreset ? "" : target);
+    } else {
+      setFormDistancePreset("manual");
+      setFormCustomDistance(defaultDist || "");
+      setFormTrailCategory("20K");
+    }
+
     setShowAddForm(true);
   };
 
   const handleOpenEdit = (race: Race) => {
     setInspectingRace(null);
     setEditingRaceId(race.id);
+    const disc: RaceDiscipline = (race.category as RaceDiscipline) || "route";
     setFormName(race.name);
-    setFormCategory((race.category as any) || "route");
-    const validPresets = ["5 km", "10 km", "Semi-Marathon", "Marathon"];
-    const isPreset = validPresets.includes(race.distance);
-    setFormDistancePreset(isPreset ? race.distance : "custom");
-    setFormCustomDistance(isPreset ? "" : race.distance);
+    setFormCategory(disc);
     setFormDate(race.date || new Date().toISOString().split("T")[0]);
+
+    if (disc === "route") {
+      const isPreset = ROAD_DISTANCES.includes(race.distance);
+      setFormDistancePreset(isPreset ? race.distance : "custom");
+      setFormCustomDistance(isPreset ? "" : race.distance);
+    } else if (disc === "piste") {
+      const isPreset = TRACK_DISTANCES.includes(race.distance);
+      setFormDistancePreset(isPreset ? race.distance : "custom");
+      setFormCustomDistance(isPreset ? "" : race.distance);
+    } else {
+      setFormDistancePreset("manual");
+      setFormCustomDistance(race.distance || "");
+      const savedTrailCat = (race as any).raceCategory;
+      setFormTrailCategory(
+        savedTrailCat && TRAIL_NATURE_CATEGORIES.includes(savedTrailCat) ? savedTrailCat : "20K"
+      );
+    }
 
     const parts = parseTimeStringToParts(race.time);
     setFormHours(parts.h);
     setFormMinutes(parts.m);
     setFormSeconds(parts.s);
 
-    setFormElevation(race.elevationGain !== undefined && race.elevationGain !== null ? String(race.elevationGain) : "");
+    setFormElevation(
+      disc !== "piste" && race.elevationGain !== undefined && race.elevationGain !== null
+        ? String(race.elevationGain)
+        : ""
+    );
     setFormRank(race.rank || "");
     setFormUtmb(race.utmbIndex !== undefined && race.utmbIndex !== null ? String(race.utmbIndex) : "");
     setShowAddForm(true);
+  };
+
+  const resolveFinalDistance = (): string => {
+    if (formCategory === "route" || formCategory === "piste") {
+      if (formDistancePreset === "custom") {
+        return formCustomDistance.trim() || getDefaultDistanceForDiscipline(formCategory);
+      }
+      return formDistancePreset;
+    }
+    return formCustomDistance.trim() || "Distance non précisée";
   };
 
   const handleFormSubmit = (e: React.FormEvent) => {
@@ -161,68 +195,87 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
       parseInt(formSeconds, 10) || 0
     );
     const formattedTime = secondsToFormattedTime(totalSec);
-    const finalDistance = formDistancePreset === "custom" ? (formCustomDistance || "10 km") : formDistancePreset;
+    const finalDistance = resolveFinalDistance();
+    const isTrailOrNature = formCategory === "trail" || formCategory === "nature";
+    const elevationToSave =
+      formCategory !== "piste" && formElevation ? parseFloat(formElevation) : undefined;
+
+    const payload: Partial<Race> & { raceCategory?: string } = {
+      name: formName,
+      distance: finalDistance,
+      time: formattedTime,
+      category: formCategory,
+      raceCategory: isTrailOrNature ? formTrailCategory : undefined,
+      elevationGain: elevationToSave,
+      rank: formRank.trim() || undefined,
+      utmbIndex: isTrailOrNature && formUtmb ? parseFloat(formUtmb) : undefined,
+      date: formDate,
+    };
 
     if (editingRaceId && onUpdateRace) {
-      onUpdateRace(editingRaceId, {
-        name: formName,
-        distance: finalDistance,
-        time: formattedTime,
-        category: formCategory,
-        elevationGain: formElevation ? parseFloat(formElevation) : undefined,
-        rank: formRank.trim() || undefined,
-        utmbIndex: formUtmb ? parseFloat(formUtmb) : undefined,
-        date: formDate,
-      });
+      onUpdateRace(editingRaceId, payload);
       setShowAddForm(false);
       setEditingRaceId(null);
     } else {
-      (window as any).__volaris_temp_race = {
-        name: formName,
-        distance: finalDistance,
-        time: formattedTime,
-        category: formCategory,
-        elevationGain: formElevation ? parseFloat(formElevation) : undefined,
-        rank: formRank.trim() || undefined,
-        utmbIndex: formUtmb ? parseFloat(formUtmb) : undefined,
-        date: formDate,
-      };
+      (window as any).__volaris_temp_race = payload;
       onAddRace(e);
       setShowAddForm(false);
     }
   };
 
-  const groupedRaces = useMemo(() => {
-    const filtered = races.filter((r) => {
-      if (selectedType === "all") return true;
-      return (r.category || "route") === selectedType;
+  // Classification hermétique par discipline sélectionnée, puis par distance exacte définie dans le formulaire
+  const groupedByDistance = useMemo(() => {
+    const filtered = races.filter((r) => (r.category || "route") === selectedType);
+
+    const groupsMap = new Map<string, { label: string; items: Race[] }>();
+
+    filtered.forEach((race) => {
+      const rawDist = (race.distance || "Non définie").trim();
+      const key = rawDist.toLowerCase();
+      if (!groupsMap.has(key)) {
+        groupsMap.set(key, { label: rawDist, items: [] });
+      }
+      groupsMap.get(key)!.items.push(race);
     });
 
-    const groups: Record<StandardDistanceCategory, Race[]> = {
-      "5 km": [],
-      "10 km": [],
-      "Semi-Marathon": [],
-      "Marathon": [],
-      "Autres distances": [],
-    };
+    const presetsOrder =
+      selectedType === "route"
+        ? ROAD_DISTANCES
+        : selectedType === "piste"
+        ? TRACK_DISTANCES
+        : [];
 
-    filtered.forEach((r) => {
-      const cat = getStandardDistanceCategory(r.distance);
-      groups[cat].push(r);
+    const orderedEntries = Array.from(groupsMap.entries()).sort(([keyA, groupA], [keyB, groupB]) => {
+      const idxA = presetsOrder.findIndex((p) => p.toLowerCase() === keyA);
+      const idxB = presetsOrder.findIndex((p) => p.toLowerCase() === keyB);
+
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      return groupA.label.localeCompare(groupB.label, "fr");
     });
 
-    (Object.keys(groups) as StandardDistanceCategory[]).forEach((cat) => {
-      groups[cat].sort((a, b) => {
+    return orderedEntries.map(([, group]) => ({
+      label: group.label,
+      items: [...group.items].sort((a, b) => {
         const dateA = a.date ? new Date(a.date).getTime() : 0;
         const dateB = b.date ? new Date(b.date).getTime() : 0;
         return dateB - dateA;
-      });
-    });
-
-    return groups;
+      }),
+    }));
   }, [races, selectedType]);
 
-  const totalFilteredCount = Object.values(groupedRaces).reduce((sum, list) => sum + list.length, 0);
+  const totalDisciplineCount = useMemo(
+    () => races.filter((r) => (r.category || "route") === selectedType).length,
+    [races, selectedType]
+  );
+
+  const presetOptions =
+    formCategory === "route"
+      ? ROAD_DISTANCES
+      : formCategory === "piste"
+      ? TRACK_DISTANCES
+      : [];
 
   return (
     <div className="space-y-6 w-full font-sans animate-fadeIn pb-12">
@@ -252,7 +305,7 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
         {!isReadOnly && (
           <button
             type="button"
-            onClick={() => handleOpenAdd("10 km", selectedType === "all" ? "route" : selectedType)}
+            onClick={() => handleOpenAdd(selectedType)}
             className="px-4 py-2.5 bg-[#CF9A61] hover:bg-[#b88652] text-stone-950 font-black text-xs uppercase tracking-wider rounded-xl transition cursor-pointer shadow-md flex items-center justify-center gap-1.5 shrink-0"
           >
             <span>Ajouter une course</span>
@@ -294,11 +347,11 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
 
             <div>
               <label className="block text-[9px] uppercase font-bold text-stone-400 mb-1">
-                Discipline
+                Type de course
               </label>
               <select
                 value={formCategory}
-                onChange={(e) => setFormCategory(e.target.value as any)}
+                onChange={(e) => handleDisciplineChange(e.target.value as RaceDiscipline)}
                 className="w-full bg-stone-950 border border-stone-800 rounded-xl px-3 py-2 text-xs text-stone-100 font-bold focus:outline-none focus:border-[#CF9A61] cursor-pointer"
               >
                 <option value="route">Route</option>
@@ -324,40 +377,86 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[9px] uppercase font-bold text-stone-400 mb-1">
-                Distance
-              </label>
-              <div className="grid grid-cols-5 gap-1.5">
-                {[
-                  { key: "5 km", label: "5 km" },
-                  { key: "10 km", label: "10 km" },
-                  { key: "Semi-Marathon", label: "Semi" },
-                  { key: "Marathon", label: "Marathon" },
-                  { key: "custom", label: "Autre" }
-                ].map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => setFormDistancePreset(item.key)}
-                    className={`py-2 px-1 text-[10px] font-black uppercase rounded-xl border transition cursor-pointer ${
-                      formDistancePreset === item.key
-                        ? "bg-[#CF9A61] text-stone-950 border-[#CF9A61]"
-                        : "bg-stone-950 text-stone-400 border-stone-800 hover:border-stone-700"
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-              {formDistancePreset === "custom" && (
-                <input
-                  type="text"
-                  required
-                  placeholder="Ex. 24 km, 800 m, 45 km..."
-                  value={formCustomDistance}
-                  onChange={(e) => setFormCustomDistance(e.target.value)}
-                  className="w-full mt-2 bg-stone-950 border border-stone-800 rounded-xl px-3 py-2 text-xs text-stone-100 focus:outline-none focus:border-[#CF9A61]"
-                />
+              {(formCategory === "route" || formCategory === "piste") ? (
+                <>
+                  <label className="block text-[9px] uppercase font-bold text-stone-400 mb-1">
+                    Distance ({formCategory === "route" ? "Route" : "Piste"})
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {presetOptions.map((distLabel) => (
+                      <button
+                        key={distLabel}
+                        type="button"
+                        onClick={() => setFormDistancePreset(distLabel)}
+                        className={`py-2 px-2.5 text-[10px] font-black uppercase rounded-xl border transition cursor-pointer ${
+                          formDistancePreset === distLabel
+                            ? "bg-[#CF9A61] text-stone-950 border-[#CF9A61]"
+                            : "bg-stone-950 text-stone-400 border-stone-800 hover:border-stone-700"
+                        }`}
+                      >
+                        {distLabel}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setFormDistancePreset("custom")}
+                      className={`py-2 px-2.5 text-[10px] font-black uppercase rounded-xl border transition cursor-pointer ${
+                        formDistancePreset === "custom"
+                          ? "bg-[#CF9A61] text-stone-950 border-[#CF9A61]"
+                          : "bg-stone-950 text-stone-400 border-stone-800 hover:border-stone-700"
+                      }`}
+                    >
+                      Autres
+                    </button>
+                  </div>
+                  {formDistancePreset === "custom" && (
+                    <input
+                      type="text"
+                      required
+                      placeholder={formCategory === "piste" ? "Ex. 200 m, 3000 m steeple..." : "Ex. 15 km, 100 km..."}
+                      value={formCustomDistance}
+                      onChange={(e) => setFormCustomDistance(e.target.value)}
+                      className="w-full mt-2 bg-stone-950 border border-stone-800 rounded-xl px-3 py-2 text-xs text-stone-100 focus:outline-none focus:border-[#CF9A61]"
+                    />
+                  )}
+                </>
+              ) : (
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="block text-[9px] uppercase font-bold text-stone-400 mb-1">
+                      Distance manuelle *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ex. 24 km, 52 km, 110 km..."
+                      value={formCustomDistance}
+                      onChange={(e) => setFormCustomDistance(e.target.value)}
+                      className="w-full bg-stone-950 border border-stone-800 rounded-xl px-3 py-2 text-xs text-stone-100 focus:outline-none focus:border-[#CF9A61]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[9px] uppercase font-bold text-stone-400 mb-1">
+                      Catégorie
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {TRAIL_NATURE_CATEGORIES.map((catLabel) => (
+                        <button
+                          key={catLabel}
+                          type="button"
+                          onClick={() => setFormTrailCategory(catLabel)}
+                          className={`py-1.5 px-2.5 text-[10px] font-black uppercase rounded-xl border transition cursor-pointer ${
+                            formTrailCategory === catLabel
+                              ? "bg-[#CF9A61] text-stone-950 border-[#CF9A61]"
+                              : "bg-stone-950 text-stone-400 border-stone-800 hover:border-stone-700"
+                          }`}
+                        >
+                          {catLabel}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
               )}
             </div>
 
@@ -413,18 +512,20 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
               />
             </div>
 
-            <div>
-              <label className="block text-[9px] uppercase font-bold text-stone-400 mb-1">
-                Dénivelé positif (+m D+)
-              </label>
-              <input
-                type="number"
-                placeholder="Ex. 850"
-                value={formElevation}
-                onChange={(e) => setFormElevation(e.target.value)}
-                className="w-full bg-stone-950 border border-stone-800 rounded-xl px-3 py-2 text-xs text-stone-100 focus:outline-none focus:border-[#CF9A61]"
-              />
-            </div>
+            {formCategory !== "piste" && (
+              <div>
+                <label className="block text-[9px] uppercase font-bold text-stone-400 mb-1">
+                  Dénivelé positif (+m D+)
+                </label>
+                <input
+                  type="number"
+                  placeholder="Ex. 850"
+                  value={formElevation}
+                  onChange={(e) => setFormElevation(e.target.value)}
+                  className="w-full bg-stone-950 border border-stone-800 rounded-xl px-3 py-2 text-xs text-stone-100 focus:outline-none focus:border-[#CF9A61]"
+                />
+              </div>
+            )}
 
             {(formCategory === "trail" || formCategory === "nature") && (
               <div>
@@ -460,14 +561,11 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
         </form>
       )}
 
-      {/* FILTRES PAR DISCIPLINE */}
+      {/* ONGLETS PAR TYPE DE COURSE (HERMÉTIQUES) */}
       <div className="flex overflow-x-auto gap-2 pb-1 custom-scrollbar items-center">
-        {CATEGORY_TABS.map((tab) => {
+        {DISCIPLINE_TABS.map((tab) => {
           const isSelected = selectedType === tab.key;
-          const count =
-            tab.key === "all"
-              ? races.length
-              : races.filter((r) => (r.category || "route") === tab.key).length;
+          const count = races.filter((r) => (r.category || "route") === tab.key).length;
 
           return (
             <button
@@ -489,91 +587,84 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
         })}
       </div>
 
-      {/* LISTE DES COURSES PAR DISTANCE */}
-      {totalFilteredCount === 0 ? (
+      {/* LISTE DES COURSES PAR TYPE PUIS PAR DISTANCE DÉFINIE */}
+      {totalDisciplineCount === 0 ? (
         <div className="bg-stone-900 border border-stone-800 rounded-3xl p-8 text-center space-y-2 shadow-xl">
           <p className="text-xs text-stone-400 font-bold uppercase tracking-wider">
-            Aucune épreuve enregistrée dans cette catégorie
+            Aucune épreuve enregistrée pour ce type de course
           </p>
         </div>
       ) : (
         <div className="space-y-8">
-          {(Object.keys(groupedRaces) as StandardDistanceCategory[])
-            .sort((a, b) => DISTANCE_PRIORITY[a] - DISTANCE_PRIORITY[b])
-            .map((distanceCategory) => {
-              const raceList = groupedRaces[distanceCategory];
-              if (raceList.length === 0) return null;
-
-              return (
-                <div key={distanceCategory} className="space-y-3">
-                  <div className="flex items-center justify-between border-b border-stone-800/80 pb-2 px-1">
-                    <div className="flex items-baseline gap-2.5">
-                      <h3 className="text-sm font-black uppercase tracking-wider text-stone-100 font-mono">
-                        {distanceCategory}
-                      </h3>
-                      <span className="text-[10px] font-mono font-bold text-stone-500 bg-stone-950 px-2 py-0.5 rounded-md border border-stone-850">
-                        {raceList.length} {raceList.length > 1 ? "courses" : "course"}
-                      </span>
-                    </div>
-
-                    {!isReadOnly && (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenAdd(distanceCategory === "Autres distances" ? "custom" : distanceCategory, selectedType === "all" ? "route" : selectedType)}
-                        className="text-[10px] font-black text-[#CF9A61] hover:text-[#b88652] uppercase tracking-wider cursor-pointer transition"
-                      >
-                        ＋ Ajouter
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {raceList.map((race) => {
-                      const isTrailOrNature = race.category === "trail" || race.category === "nature";
-                      const raceYear = extractYear(race.date);
-
-                      return (
-                        <div
-                          key={race.id}
-                          onClick={() => setInspectingRace(race)}
-                          className="p-4 rounded-2xl border border-stone-800 hover:border-[#CF9A61]/40 bg-stone-900 hover:bg-stone-850 shadow-md transition cursor-pointer flex items-center justify-between gap-3 group"
-                        >
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <h4 className="font-black text-xs text-stone-100 group-hover:text-[#CF9A61] transition truncate">
-                              {race.name}
-                            </h4>
-
-                            {isTrailOrNature ? (
-                              <div className="flex items-center gap-2 flex-wrap text-[11px] text-stone-400 font-mono">
-                                {raceYear && <span>{raceYear}</span>}
-                                {raceYear && <span>•</span>}
-                                <span className="font-bold text-stone-300">{race.distance}</span>
-                                {race.elevationGain ? (
-                                  <>
-                                    <span>•</span>
-                                    <span className="text-[#CDCF61] font-bold">+{race.elevationGain}m D+</span>
-                                  </>
-                                ) : null}
-                              </div>
-                            ) : (
-                              <div className="text-[11px] text-stone-400 font-mono">
-                                {raceYear || "Date non définie"}
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="text-right shrink-0">
-                            <span className="text-sm font-black text-[#CF9A61] font-mono tracking-tight block">
-                              {race.time}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+          {groupedByDistance.map((group) => (
+            <div key={group.label} className="space-y-3">
+              <div className="flex items-center justify-between border-b border-stone-800/80 pb-2 px-1">
+                <div className="flex items-baseline gap-2.5">
+                  <h3 className="text-sm font-black uppercase tracking-wider text-stone-100 font-mono">
+                    {group.label}
+                  </h3>
+                  <span className="text-[10px] font-mono font-bold text-stone-500 bg-stone-950 px-2 py-0.5 rounded-md border border-stone-850">
+                    {group.items.length} {group.items.length > 1 ? "courses" : "course"}
+                  </span>
                 </div>
-              );
-            })}
+
+                {!isReadOnly && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenAdd(selectedType, group.label)}
+                    className="text-[10px] font-black text-[#CF9A61] hover:text-[#b88652] uppercase tracking-wider cursor-pointer transition"
+                  >
+                    ＋ Ajouter
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {group.items.map((race) => {
+                  const isTrailOrNature = race.category === "trail" || race.category === "nature";
+                  const raceYear = extractYear(race.date);
+                  const trailCat = (race as any).raceCategory;
+
+                  return (
+                    <div
+                      key={race.id}
+                      onClick={() => setInspectingRace(race)}
+                      className="p-4 rounded-2xl border border-stone-800 hover:border-[#CF9A61]/40 bg-stone-900 hover:bg-stone-850 shadow-md transition cursor-pointer flex items-center justify-between gap-3 group"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <h4 className="font-black text-xs text-stone-100 group-hover:text-[#CF9A61] transition truncate">
+                          {race.name}
+                        </h4>
+
+                        <div className="flex items-center gap-2 flex-wrap text-[11px] text-stone-400 font-mono">
+                          {raceYear && <span>{raceYear}</span>}
+                          {isTrailOrNature && trailCat && (
+                            <>
+                              {raceYear && <span>•</span>}
+                              <span className="text-[#CF9A61] font-bold">{trailCat}</span>
+                            </>
+                          )}
+                          {isTrailOrNature && race.elevationGain ? (
+                            <>
+                              <span>•</span>
+                              <span className="text-[#CDCF61] font-bold">+{race.elevationGain}m D+</span>
+                            </>
+                          ) : null}
+                          {!raceYear && !isTrailOrNature && <span>Date non définie</span>}
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <span className="text-sm font-black text-[#CF9A61] font-mono tracking-tight block">
+                          {race.time}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
@@ -613,7 +704,7 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
                 <span className="font-semibold text-stone-300">{inspectingRace.date || "-"}</span>
               </div>
               <div>
-                <span className="text-[9px] text-stone-500 uppercase font-bold block">Discipline</span>
+                <span className="text-[9px] text-stone-500 uppercase font-bold block">Type de course</span>
                 <span className="font-semibold text-stone-300">
                   {inspectingRace.category === "piste"
                     ? "Piste"
@@ -625,12 +716,22 @@ export const RecordsPageView: React.FC<RecordsPageViewProps> = ({
                 </span>
               </div>
 
-              {inspectingRace.elevationGain !== undefined && inspectingRace.elevationGain !== null && (
-                <div>
-                  <span className="text-[9px] text-stone-500 uppercase font-bold block">Dénivelé positif</span>
-                  <span className="font-extrabold text-[#CDCF61]">+{inspectingRace.elevationGain}m D+</span>
-                </div>
-              )}
+              {(inspectingRace.category === "trail" || inspectingRace.category === "nature") &&
+                (inspectingRace as any).raceCategory && (
+                  <div>
+                    <span className="text-[9px] text-stone-500 uppercase font-bold block">Catégorie</span>
+                    <span className="font-extrabold text-[#CF9A61]">{(inspectingRace as any).raceCategory}</span>
+                  </div>
+                )}
+
+              {inspectingRace.category !== "piste" &&
+                inspectingRace.elevationGain !== undefined &&
+                inspectingRace.elevationGain !== null && (
+                  <div>
+                    <span className="text-[9px] text-stone-500 uppercase font-bold block">Dénivelé positif</span>
+                    <span className="font-extrabold text-[#CDCF61]">+{inspectingRace.elevationGain}m D+</span>
+                  </div>
+                )}
 
               {inspectingRace.rank && (
                 <div>
