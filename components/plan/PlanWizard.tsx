@@ -443,16 +443,15 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
           </div>
 
           <div className="flex gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onCancel}
-              className="py-3 px-4 bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-xs uppercase rounded-xl transition cursor-pointer"
-            >
-              Annuler
-            </button>
-
-            {isEditingPlan && onSavePlanInfoOnly ? (
+            {isEditingPlan ? (
               <>
+                <button
+                  type="button"
+                  onClick={() => setPlanCreationStep(2)}
+                  className="py-3 px-4 bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-xs uppercase rounded-xl transition cursor-pointer"
+                >
+                  ← Séances
+                </button>
                 <button
                   type="button"
                   onClick={onSavePlanInfoOnly}
@@ -460,21 +459,23 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                 >
                   Enregistrer les infos
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setPlanCreationStep(2)}
-                  className="py-3 px-3 bg-[#CF9A61]/20 hover:bg-[#CF9A61]/30 border border-[#CF9A61]/40 text-[#CF9A61] font-bold text-xs uppercase rounded-xl transition cursor-pointer"
-                >
-                  Séances ➔
-                </button>
               </>
             ) : (
-              <button
-                type="submit"
-                className="flex-1 py-3 bg-[#CF9A61] hover:bg-[#b88652] text-stone-950 font-bold text-xs uppercase rounded-xl shadow-lg transition cursor-pointer"
-              >
-                Créer les séances ➔
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={onCancel}
+                  className="flex-1 py-3 bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-xs uppercase rounded-xl transition cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-3 bg-[#CF9A61] hover:bg-[#b88652] text-stone-950 font-bold text-xs uppercase rounded-xl shadow-lg transition cursor-pointer"
+                >
+                  Créer les séances ➔
+                </button>
+              </>
             )}
           </div>
         </form>
@@ -484,17 +485,39 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
       {planCreationStep === 2 && (
         <div className="space-y-4">
           <div className="border-b border-stone-800/80 pb-3 space-y-1">
-            <div className="flex justify-between items-center">
+            <div className="flex justify-between items-center gap-2">
               <span className="text-[10px] font-bold text-[#CF9A61] uppercase tracking-wider">
-                Étape 2/2 • Structuration du programme
+                {isEditingPlan
+                  ? "Édition des séances du plan"
+                  : "Étape 2/2 • Structuration du programme"}
               </span>
-              <button
-                type="button"
-                onClick={() => setPlanCreationStep(1)}
-                className="text-stone-400 hover:text-stone-200 text-xs font-bold cursor-pointer"
-              >
-                ← Retour config
-              </button>
+              <div className="flex items-center gap-3">
+                {isEditingPlan ? (
+                  <button
+                    type="button"
+                    onClick={() => setPlanCreationStep(1)}
+                    className="text-[10px] font-bold uppercase text-[#CF9A61] bg-[#CF9A61]/10 hover:bg-[#CF9A61]/20 border border-[#CF9A61]/30 px-2.5 py-1 rounded-lg transition cursor-pointer"
+                  >
+                    ⚙️ Modifier infos du plan
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setPlanCreationStep(1)}
+                    className="text-stone-400 hover:text-stone-200 text-xs font-bold cursor-pointer"
+                  >
+                    ← Retour config
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onCancel}
+                  className="text-stone-500 hover:text-stone-300 text-xs font-bold cursor-pointer"
+                  title="Fermer"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
             <div className="flex justify-between items-center flex-wrap gap-2 pt-1">
               <div>

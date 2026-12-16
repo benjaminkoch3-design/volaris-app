@@ -2544,7 +2544,7 @@ export default function Home() {
       eventDate: activePlan.eventDate,
     });
     setIsCreatingPlan(true);
-    setPlanCreationStep(1);
+    setPlanCreationStep(2);
   };
 
   const handleSavePlanInfoOnly = async () => {
