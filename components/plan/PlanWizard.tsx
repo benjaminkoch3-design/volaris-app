@@ -52,6 +52,8 @@ interface PlanWizardProps {
   onFinalizePlan: () => void;
   onCancel: () => void;
   onMoveWorkoutToDay?: (workoutId: string, targetWeekNumber: number, targetDayIndex: number) => void;
+  isEditingPlan?: boolean;
+  onSavePlanInfoOnly?: () => Promise<void> | void;
 }
 
 const getRpeGradientColor = (rpeStr?: string) => {
@@ -103,6 +105,8 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
   onFinalizePlan,
   onCancel,
   onMoveWorkoutToDay,
+  isEditingPlan = false,
+  onSavePlanInfoOnly,
 }) => {
   const totalWeeks = calculateWeeks(newPlanForm.startDate, newPlanForm.eventDate);
 
@@ -160,10 +164,12 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
           <div className="flex justify-between items-center border-b border-stone-800/80 pb-3">
             <div>
               <span className="text-[10px] font-bold text-[#CF9A61] uppercase tracking-wider block">
-                Étape 1/2 • Configuration de la course
+                {isEditingPlan
+                  ? "Modification des informations • Séances conservées"
+                  : "Étape 1/2 • Configuration de la course"}
               </span>
               <h3 className="text-sm font-black uppercase tracking-wider text-stone-100">
-                Nouveau Plan
+                {isEditingPlan ? "Modifier les infos du plan" : "Nouveau Plan"}
               </h3>
             </div>
             <button
@@ -397,11 +403,14 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                 </label>
                 <input
                   type="date"
+                  disabled={Boolean(isEditingPlan)}
                   value={newPlanForm.startDate}
                   onChange={(e) =>
                     setNewPlanForm({ ...newPlanForm, startDate: e.target.value })
                   }
-                  className="w-full bg-stone-900 border border-stone-800 rounded-xl px-3 py-2 text-xs text-stone-100 focus:outline-none focus:border-[#CF9A61] cursor-pointer"
+                  className={`w-full bg-stone-900 border border-stone-800 rounded-xl px-3 py-2 text-xs text-stone-100 focus:outline-none focus:border-[#CF9A61] ${
+                    isEditingPlan ? "opacity-60 cursor-not-allowed" : "cursor-pointer"
+                  }`}
                 />
               </div>
               <div>
@@ -410,11 +419,14 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                 </label>
                 <input
                   type="date"
+                  disabled={Boolean(isEditingPlan)}
                   value={newPlanForm.eventDate}
                   onChange={(e) =>
                     setNewPlanForm({ ...newPlanForm, eventDate: e.target.value })
                   }
-                  className="w-full bg-stone-900 border border-stone-800 rounded-xl px-3 py-2 text-xs text-stone-100 focus:outline-none focus:border-[#CF9A61] cursor-pointer"
+                  className={`w-full bg-stone-900 border border-stone-800 rounded-xl px-3 py-2 text-xs text-stone-100 focus:outline-none focus:border-[#CF9A61] ${
+                    isEditingPlan ? "opacity-60 cursor-not-allowed" : "cursor-pointer"
+                  }`}
                 />
               </div>
             </div>
@@ -434,16 +446,36 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
             <button
               type="button"
               onClick={onCancel}
-              className="flex-1 py-3 bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-xs uppercase rounded-xl transition cursor-pointer"
+              className="py-3 px-4 bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-xs uppercase rounded-xl transition cursor-pointer"
             >
               Annuler
             </button>
-            <button
-              type="submit"
-              className="flex-1 py-3 bg-[#CF9A61] hover:bg-[#b88652] text-stone-950 font-bold text-xs uppercase rounded-xl shadow-lg transition cursor-pointer"
-            >
-              Créer les séances ➔
-            </button>
+
+            {isEditingPlan && onSavePlanInfoOnly ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onSavePlanInfoOnly}
+                  className="flex-1 py-3 bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs uppercase rounded-xl shadow-lg transition cursor-pointer"
+                >
+                  Enregistrer les infos
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlanCreationStep(2)}
+                  className="py-3 px-3 bg-[#CF9A61]/20 hover:bg-[#CF9A61]/30 border border-[#CF9A61]/40 text-[#CF9A61] font-bold text-xs uppercase rounded-xl transition cursor-pointer"
+                >
+                  Séances ➔
+                </button>
+              </>
+            ) : (
+              <button
+                type="submit"
+                className="flex-1 py-3 bg-[#CF9A61] hover:bg-[#b88652] text-stone-950 font-bold text-xs uppercase rounded-xl shadow-lg transition cursor-pointer"
+              >
+                Créer les séances ➔
+              </button>
+            )}
           </div>
         </form>
       )}

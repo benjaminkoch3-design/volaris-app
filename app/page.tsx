@@ -335,7 +335,7 @@ export default function Home() {
     setShowCalculatorsView(false);
     setShowZoneTemplatesView(false);
     setShowHrZoneTemplatesView(false);
-    
+
     if (newTab === "today") {
       setSelectedCalendarDate(getLocalDateString());
     }
@@ -1670,8 +1670,8 @@ export default function Home() {
         return (wData || [])
           .map((w: any) => {
             const isCompleted = Boolean(
-              w.completed_rpe !== null || 
-              w.completed_km !== null || 
+              w.completed_rpe !== null ||
+              w.completed_km !== null ||
               w.imported_activity_name !== null
             );
             if (isCompleted) {
@@ -1997,62 +1997,62 @@ export default function Home() {
   }, [session, activePlan?.id]);
 
   const getCoachDailySessionsForDate = (dateStr: string): AthleteDailySession[] => {
-      const sessions: AthleteDailySession[] = [];
-      if (!managedAthletes || managedAthletes.length === 0) return sessions;
+    const sessions: AthleteDailySession[] = [];
+    if (!managedAthletes || managedAthletes.length === 0) return sessions;
 
-      managedAthletes.forEach((athlete) => {
-        const athletePlans = allCoachAthletesPlans.filter((p: any) => {
-          const planUserId = p.userId || p.user_id;
-          return planUserId === athlete.id;
-        });
-
-        if (athletePlans.length === 0) return;
-
-        const athleteWorkouts = allCoachAthletesWorkouts.filter((w: any) => {
-          const wUserId = w.userId || w.user_id;
-          return wUserId === athlete.id;
-        });
-
-        athleteWorkouts.forEach((w: any) => {
-          try {
-            const wPlanId = w.planId || w.plan_id;
-            const plan = athletePlans.find((p: any) => p.id === wPlanId);
-            if (!plan) return;
-
-            const planStart = plan.startDate || (plan as any).start_date;
-            if (!planStart || typeof planStart !== "string") return;
-
-            const [sY, sM, sD] = planStart.split("-").map(Number);
-            if (!sY || !sM || !sD) return;
-
-            const wDate = new Date(sY, sM - 1, sD);
-            const wNum = Number(w.weekNumber ?? w.week_number ?? 1);
-            const dIdx = Number(w.dayIndex ?? w.day_index ?? 0);
-
-            wDate.setDate(wDate.getDate() + ((wNum - 1) * 7 + dIdx));
-
-            const y = wDate.getFullYear();
-            const m = String(wDate.getMonth() + 1).padStart(2, "0");
-            const d = String(wDate.getDate()).padStart(2, "0");
-            const matchDate = `${y}-${m}-${d}`;
-
-            if (matchDate === dateStr) {
-              if (!sessions.some((s) => s.workout.id === w.id)) {
-                sessions.push({
-                  athlete,
-                  plan,
-                  workout: w,
-                });
-              }
-            }
-          } catch (e) {
-            console.warn("Erreur calcul date séance coach :", e);
-          }
-        });
+    managedAthletes.forEach((athlete) => {
+      const athletePlans = allCoachAthletesPlans.filter((p: any) => {
+        const planUserId = p.userId || p.user_id;
+        return planUserId === athlete.id;
       });
 
-      return sessions;
-    };
+      if (athletePlans.length === 0) return;
+
+      const athleteWorkouts = allCoachAthletesWorkouts.filter((w: any) => {
+        const wUserId = w.userId || w.user_id;
+        return wUserId === athlete.id;
+      });
+
+      athleteWorkouts.forEach((w: any) => {
+        try {
+          const wPlanId = w.planId || w.plan_id;
+          const plan = athletePlans.find((p: any) => p.id === wPlanId);
+          if (!plan) return;
+
+          const planStart = plan.startDate || (plan as any).start_date;
+          if (!planStart || typeof planStart !== "string") return;
+
+          const [sY, sM, sD] = planStart.split("-").map(Number);
+          if (!sY || !sM || !sD) return;
+
+          const wDate = new Date(sY, sM - 1, sD);
+          const wNum = Number(w.weekNumber ?? w.week_number ?? 1);
+          const dIdx = Number(w.dayIndex ?? w.day_index ?? 0);
+
+          wDate.setDate(wDate.getDate() + ((wNum - 1) * 7 + dIdx));
+
+          const y = wDate.getFullYear();
+          const m = String(wDate.getMonth() + 1).padStart(2, "0");
+          const d = String(wDate.getDate()).padStart(2, "0");
+          const matchDate = `${y}-${m}-${d}`;
+
+          if (matchDate === dateStr) {
+            if (!sessions.some((s) => s.workout.id === w.id)) {
+              sessions.push({
+                athlete,
+                plan,
+                workout: w,
+              });
+            }
+          }
+        } catch (e) {
+          console.warn("Erreur calcul date séance coach :", e);
+        }
+      });
+    });
+
+    return sessions;
+  };
 
   const saveProfileToSupabase = async (updatedFields: {
     fullName?: string;
@@ -2129,12 +2129,12 @@ export default function Home() {
 
     if (!raceToInsert.name || !raceToInsert.time) return;
 
-    const elevationVal = raceToInsert.elevationGain && String(raceToInsert.elevationGain).trim() !== "" 
-      ? parseFloat(String(raceToInsert.elevationGain).replace(",", ".")) 
+    const elevationVal = raceToInsert.elevationGain && String(raceToInsert.elevationGain).trim() !== ""
+      ? parseFloat(String(raceToInsert.elevationGain).replace(",", "."))
       : null;
 
-    const utmbVal = raceToInsert.utmbIndex && String(raceToInsert.utmbIndex).trim() !== "" 
-      ? parseFloat(String(raceToInsert.utmbIndex).replace(",", ".")) 
+    const utmbVal = raceToInsert.utmbIndex && String(raceToInsert.utmbIndex).trim() !== ""
+      ? parseFloat(String(raceToInsert.utmbIndex).replace(",", "."))
       : null;
 
     const racePayload = {
@@ -2345,6 +2345,23 @@ export default function Home() {
     eventDate: new Date(Date.now() + 28 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
   });
 
+  const formatTargetDistanceFromForm = (form: typeof newPlanForm): string => {
+    if (form.raceCategory === "route") {
+      return form.roadPreset === "custom"
+        ? form.customDistance
+          ? `${form.customDistance} km`
+          : "Route"
+        : form.roadPreset;
+    }
+    if (form.raceCategory === "piste") {
+      return form.trackPreset === "custom"
+        ? form.customDistance || "Piste"
+        : form.trackPreset;
+    }
+    const catLabel = form.raceCategory === "trail" ? "Trail" : "Course Nature";
+    return form.customDistance ? `${form.customDistance} km` : catLabel;
+  };
+
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -2439,80 +2456,151 @@ export default function Home() {
   };
 
   const handleStartEmptyWorkoutSetup = (e: React.FormEvent) => {
-      e.preventDefault();
-      const weeks = calculateWeeks(newPlanForm.startDate, newPlanForm.eventDate);
+    e.preventDefault();
+    const weeks = calculateWeeks(newPlanForm.startDate, newPlanForm.eventDate);
 
-      const initialWeekTypes: Record<number, { type: WeekType; customLabel?: string }> = {};
-      for (let w = 1; w <= weeks; w++) {
-        if (w === weeks) initialWeekTypes[w] = { type: "affutage" };
-        else if (w % 4 === 0) initialWeekTypes[w] = { type: "recup" };
-        else if (w % 2 === 0) initialWeekTypes[w] = { type: "specifique" };
-        else initialWeekTypes[w] = { type: "charge" };
-      }
-      setDraftWeekTypes(initialWeekTypes);
+    const initialWeekTypes: Record<number, { type: WeekType; customLabel?: string }> = {};
+    for (let w = 1; w <= weeks; w++) {
+      if (w === weeks) initialWeekTypes[w] = { type: "affutage" };
+      else if (w % 4 === 0) initialWeekTypes[w] = { type: "recup" };
+      else if (w % 2 === 0) initialWeekTypes[w] = { type: "specifique" };
+      else initialWeekTypes[w] = { type: "charge" };
+    }
+    setDraftWeekTypes(initialWeekTypes);
 
-      const [startYear, startMonth, startDay] = newPlanForm.startDate.split("-").map(Number);
-      const planStartDate = new Date(startYear, startMonth - 1, startDay);
+    const [startYear, startMonth, startDay] = newPlanForm.startDate.split("-").map(Number);
+    const planStartDate = new Date(startYear, startMonth - 1, startDay);
 
-      const jsDay = planStartDate.getDay();
-      const startDayIndex = jsDay === 0 ? 6 : jsDay - 1;
+    const jsDay = planStartDate.getDay();
+    const startDayIndex = jsDay === 0 ? 6 : jsDay - 1;
 
-      const initialWorkouts: Workout[] = [];
-      let totalDaysCount = weeks * 7;
+    const initialWorkouts: Workout[] = [];
+    const totalDaysCount = weeks * 7;
 
-      for (let i = 0; i < totalDaysCount; i++) {
-        const currentDayDate = new Date(planStartDate);
-        currentDayDate.setDate(planStartDate.getDate() + i);
+    for (let i = 0; i < totalDaysCount; i++) {
+      const currentDayDate = new Date(planStartDate);
+      currentDayDate.setDate(planStartDate.getDate() + i);
 
-        const absoluteDayIndex = startDayIndex + i;
-        const w = Math.floor(absoluteDayIndex / 7) + 1;
-        const dayOffset = absoluteDayIndex % 7;
+      const absoluteDayIndex = startDayIndex + i;
+      const w = Math.floor(absoluteDayIndex / 7) + 1;
+      const dayOffset = absoluteDayIndex % 7;
 
-        if (w > weeks) break;
+      if (w > weeks) break;
 
-        const exactDayName = DAYS_LIST_FR[dayOffset];
-        const workoutId = `w${w}_d${dayOffset}_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+      const exactDayName = DAYS_LIST_FR[dayOffset];
+      const workoutId = `w${w}_d${dayOffset}_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
 
-        initialWorkouts.push({
-          id: workoutId,
-          weekNumber: w,
-          dayIndex: dayOffset,
-          dayName: exactDayName,
-          sessionName: "",
-          isRest: true,
-          type: "repos",
-          title: "Repos",
-          description: "",
-          km: "",
-          rpe: "1",
-          remark: "",
-          steps: [],
-        });
-      }
+      initialWorkouts.push({
+        id: workoutId,
+        weekNumber: w,
+        dayIndex: dayOffset,
+        dayName: exactDayName,
+        sessionName: "",
+        isRest: true,
+        type: "repos",
+        title: "Repos",
+        description: "",
+        km: "",
+        rpe: "1",
+        remark: "",
+        steps: [],
+      });
+    }
 
-      setDraftWorkouts(initialWorkouts);
-      setOpenCreationWeeks({ 1: true });
-      setPlanCreationStep(2);
-    };
+    setDraftWorkouts(initialWorkouts);
+    setOpenCreationWeeks({ 1: true });
+    setPlanCreationStep(2);
+  };
 
   const handleEditActivePlan = () => {
     if (!activePlan) return;
+
+    const category = activePlan.raceCategory || "route";
+    const roadPresets = ["5 km", "10 km", "Semi-Marathon", "Marathon"];
+    const trackPresets = ["400 m", "800 m", "1 500 m", "3 000 m", "5 000 m", "10 000 m"];
+
+    const isKnownRoad = category === "route" && roadPresets.includes(activePlan.targetDistance || "");
+    const isKnownTrack = category === "piste" && trackPresets.includes(activePlan.targetDistance || "");
+
+    const extractedCustomDistance =
+      category === "trail" || category === "nature"
+        ? (activePlan.targetDistance || "").replace(/\s*km$/i, "").trim()
+        : !isKnownRoad && !isKnownTrack
+        ? (activePlan.targetDistance || "").replace(/\s*km$/i, "").trim()
+        : "";
+
     setEditingPlanId(activePlan.id);
     setDraftWorkouts([...activePlan.workouts]);
     setDraftWeekTypes(activePlan.weekTypes ? { ...activePlan.weekTypes } : {});
     setNewPlanForm({
       name: activePlan.name,
-      raceCategory: activePlan.raceCategory || "route",
-      roadPreset: activePlan.targetDistance,
-      trackPreset: "5 000 m",
-      customDistance: "",
+      raceCategory: category,
+      roadPreset: isKnownRoad ? activePlan.targetDistance : "custom",
+      trackPreset: isKnownTrack ? activePlan.targetDistance : "custom",
+      customDistance: extractedCustomDistance,
       targetTime: activePlan.targetTime || "",
-      elevationGain: activePlan.elevationGain ? activePlan.elevationGain.toString() : "",
+      elevationGain: activePlan.elevationGain != null ? activePlan.elevationGain.toString() : "",
       startDate: activePlan.startDate,
       eventDate: activePlan.eventDate,
     });
     setIsCreatingPlan(true);
-    setPlanCreationStep(2);
+    setPlanCreationStep(1);
+  };
+
+  const handleSavePlanInfoOnly = async () => {
+    if (!session?.user || !editingPlanId) return;
+
+    const targetUserId = isCoachInspecting ? inspectingAthleteId : session.user.id;
+    if (!targetUserId) return;
+
+    const formattedDistance = formatTargetDistanceFromForm(newPlanForm);
+    const updatedName = newPlanForm.name.trim() || `Plan ${formattedDistance}`;
+    const updatedTargetTime = newPlanForm.targetTime.trim() || undefined;
+    const updatedElevationGain =
+      newPlanForm.elevationGain !== "" && !Number.isNaN(parseFloat(newPlanForm.elevationGain))
+        ? parseFloat(newPlanForm.elevationGain)
+        : undefined;
+
+    const { error } = await supabase
+      .from("plans")
+      .update({
+        name: updatedName,
+        race_category: newPlanForm.raceCategory,
+        target_distance: formattedDistance,
+        target_time: updatedTargetTime || null,
+        elevation_gain: updatedElevationGain ?? null,
+      })
+      .eq("id", editingPlanId);
+
+    if (error) {
+      console.error("Erreur mise à jour des infos du plan :", error.message);
+      alert(`Erreur lors de l'enregistrement : ${error.message}`);
+      return;
+    }
+
+    const applyPlanMetaUpdate = (p: Plan): Plan =>
+      p.id === editingPlanId
+        ? {
+            ...p,
+            name: updatedName,
+            raceCategory: newPlanForm.raceCategory,
+            targetDistance: formattedDistance,
+            targetTime: updatedTargetTime,
+            elevationGain: updatedElevationGain,
+          }
+        : p;
+
+    setActivePlan((prev) => (prev ? applyPlanMetaUpdate(prev) : prev));
+    setActivePlansList((prev) => prev.map(applyPlanMetaUpdate));
+    setAllCoachAthletesPlans((prev) => prev.map(applyPlanMetaUpdate));
+
+    if (activePlan?.id === editingPlanId) {
+      setGoal(formattedDistance);
+    }
+
+    setIsCreatingPlan(false);
+    setPlanCreationStep(1);
+    setEditingPlanId(null);
   };
 
   const handleUpdateWeekType = (weekNum: number, type: WeekType, customLabel?: string) => {
@@ -2957,24 +3045,7 @@ export default function Home() {
     if (!targetUserId) return;
 
     const calculatedWeeks = calculateWeeks(newPlanForm.startDate, newPlanForm.eventDate);
-
-    let formattedDistance = "";
-    if (newPlanForm.raceCategory === "route") {
-      formattedDistance =
-        newPlanForm.roadPreset === "custom"
-          ? newPlanForm.customDistance
-            ? `${newPlanForm.customDistance} km`
-            : "Route"
-          : newPlanForm.roadPreset;
-    } else if (newPlanForm.raceCategory === "piste") {
-      formattedDistance =
-        newPlanForm.trackPreset === "custom"
-          ? newPlanForm.customDistance || "Piste"
-          : newPlanForm.trackPreset;
-    } else {
-      const catLabel = newPlanForm.raceCategory === "trail" ? "Trail" : "Course Nature";
-      formattedDistance = newPlanForm.customDistance ? `${newPlanForm.customDistance} km` : catLabel;
-    }
+    const formattedDistance = formatTargetDistanceFromForm(newPlanForm);
 
     const isEditingExisting = Boolean(editingPlanId);
     const targetPlanId = isEditingExisting ? editingPlanId! : `plan_${Date.now()}`;
@@ -3929,8 +4000,11 @@ export default function Home() {
                     onFinalizePlan={handleFinalizePlan}
                     onCancel={() => {
                       setIsCreatingPlan(false);
+                      setPlanCreationStep(1);
                       setEditingPlanId(null);
                     }}
+                    isEditingPlan={Boolean(editingPlanId)}
+                    onSavePlanInfoOnly={handleSavePlanInfoOnly}
                   />
                 )}
 
