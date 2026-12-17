@@ -645,6 +645,12 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                         value={selectValue}
                         onChange={(e) => {
                           const val = e.target.value;
+                          if (val === "__create_custom__") {
+                            setCreatingTypeForWeek(wNum);
+                            setNewCustomTypeName("");
+                            setNewCustomTypeColor("#CF9A61");
+                            return;
+                          }
                           if (val.startsWith("custom_saved:")) {
                             const cwtId = val.replace("custom_saved:", "");
                             const found = customWeekTypes.find((c) => c.id === cwtId);
@@ -697,25 +703,15 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                             {cwt.label}
                           </option>
                         ))}
-                        <option value="custom" className="bg-stone-900 text-stone-200">
-                          Type libre...
-                        </option>
+                        {onAddCustomWeekType && (
+                          <option
+                            value="__create_custom__"
+                            className="bg-stone-900 text-[#CF9A61] font-bold"
+                          >
+                            + Créer un type...
+                          </option>
+                        )}
                       </select>
-
-                      {onAddCustomWeekType && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCreatingTypeForWeek(isCreatingType ? null : wNum);
-                            setNewCustomTypeName("");
-                            setNewCustomTypeColor("#CF9A61");
-                          }}
-                          className="text-[10px] font-bold px-2 py-1 rounded-lg border border-dashed border-[#CF9A61]/60 text-[#CF9A61] hover:bg-[#CF9A61]/10 transition cursor-pointer"
-                          title="Créer un nouveau type de semaine"
-                        >
-                          + Créer un type
-                        </button>
-                      )}
 
                       <button
                         type="button"
