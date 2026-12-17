@@ -1,7 +1,7 @@
 // src/components/plan/PlanWizard.tsx
 
 import React, { useState } from "react";
-import { Workout, WeekType } from "../../types";
+import { Workout, WeekType, CustomWeekType } from "../../types";
 import { WEEK_TYPES_CONFIG, WEEK_COLOR_PALETTE } from "../../constants";
 import {
   calculateWeeks,
@@ -67,6 +67,9 @@ interface PlanWizardProps {
   onMoveWorkoutToDay?: (workoutId: string, targetWeekNumber: number, targetDayIndex: number) => void;
   isEditingPlan?: boolean;
   onSavePlanInfoOnly?: () => Promise<void> | void;
+  customWeekTypes?: CustomWeekType[];
+  onAddCustomWeekType?: (label: string, color: string) => void;
+  onDeleteCustomWeekType?: (id: string) => void;
 }
 
 const getRpeGradientColor = (rpeStr?: string) => {
@@ -120,6 +123,9 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
   onMoveWorkoutToDay,
   isEditingPlan = false,
   onSavePlanInfoOnly,
+  customWeekTypes = [],
+  onAddCustomWeekType,
+  onDeleteCustomWeekType,
 }) => {
   const totalWeeks = calculateWeeks(newPlanForm.startDate, newPlanForm.eventDate);
 
@@ -128,6 +134,11 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
   const [dragOverTarget, setDragOverTarget] = useState<string | null>(null);
   // État local pour afficher/masquer le sélecteur de couleur par semaine
   const [openColorPickerWeek, setOpenColorPickerWeek] = useState<number | null>(null);
+
+  // État local pour créer un nouveau type de semaine personnalisé
+  const [creatingTypeForWeek, setCreatingTypeForWeek] = useState<number | null>(null);
+  const [newCustomTypeName, setNewCustomTypeName] = useState<string>("");
+  const [newCustomTypeColor, setNewCustomTypeColor] = useState<string>("#CF9A61");
 
   const handleDragStart = (e: React.DragEvent, workoutId: string) => {
     e.dataTransfer.setData("text/plain", workoutId);
@@ -169,6 +180,20 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
       onUpdateDraftWorkout(wId, "dayIndex", targetDayIndex);
       onUpdateDraftWorkout(wId, "dayName", targetDayName);
     }
+  };
+
+  const handleCreateAndSelectCustomType = (wNum: number) => {
+    const trimmed = newCustomTypeName.trim();
+    if (!trimmed) return;
+
+    const chosenColor = newCustomTypeColor || "#CF9A61";
+    if (onAddCustomWeekType) {
+      onAddCustomWeekType(trimmed, chosenColor);
+    }
+    onUpdateWeekType(wNum, "custom", trimmed, chosenColor);
+    setNewCustomTypeName("");
+    setNewCustomTypeColor("#CF9A61");
+    setCreatingTypeForWeek(null);
   };
 
   return (
@@ -555,6 +580,18 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
               const badgeStyle = getWeekTypeBadgeStyle(wTypeObj);
               const activeColor = getWeekTypeColor(wTypeObj);
               const isColorPickerOpen = openColorPickerWeek === wNum;
+              const isCreatingType = creatingTypeForWeek === wNum;
+
+              const matchedCustomType = customWeekTypes.find(
+                (c) =>
+                  currentType === "custom" &&
+                  wTypeObj?.customLabel &&
+                  c.label.toLowerCase() === wTypeObj.customLabel.toLowerCase()
+              );
+
+              const selectValue = matchedCustomType
+                ? `custom_saved:${matchedCustomType.id}`
+                : currentType;
 
               const weekWorkouts = draftWorkouts.filter(
                 (w) => w.weekNumber === wNum
@@ -605,15 +642,24 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                       onClick={(e) => e.stopPropagation()}
                     >
                       <select
-                        value={currentType}
+                        value={selectValue}
                         onChange={(e) => {
-                          const nextType = e.target.value as WeekType;
+                          const val = e.target.value;
+                          if (val.startsWith("custom_saved:")) {
+                            const cwtId = val.replace("custom_saved:", "");
+                            const found = customWeekTypes.find((c) => c.id === cwtId);
+                            if (found) {
+                              onUpdateWeekType(wNum, "custom", found.label, found.color);
+                            }
+                            return;
+                          }
+                          const nextType = val as WeekType;
                           const nextDefaultColor =
                             WEEK_TYPES_CONFIG[nextType]?.defaultColor || activeColor;
                           onUpdateWeekType(
                             wNum,
                             nextType,
-                            wTypeObj?.customLabel,
+                            nextType === "custom" ? wTypeObj?.customLabel : undefined,
                             nextDefaultColor
                           );
                         }}
@@ -642,10 +688,34 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                         <option value="affutage" className="bg-stone-900 text-pink-300">
                           Affûtage
                         </option>
+                        {customWeekTypes.map((cwt) => (
+                          <option
+                            key={cwt.id}
+                            value={`custom_saved:${cwt.id}`}
+                            className="bg-stone-900 text-stone-100"
+                          >
+                            {cwt.label}
+                          </option>
+                        ))}
                         <option value="custom" className="bg-stone-900 text-stone-200">
-                          Autre...
+                          Type libre...
                         </option>
                       </select>
+
+                      {onAddCustomWeekType && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCreatingTypeForWeek(isCreatingType ? null : wNum);
+                            setNewCustomTypeName("");
+                            setNewCustomTypeColor("#CF9A61");
+                          }}
+                          className="text-[10px] font-bold px-2 py-1 rounded-lg border border-dashed border-[#CF9A61]/60 text-[#CF9A61] hover:bg-[#CF9A61]/10 transition cursor-pointer"
+                          title="Créer un nouveau type de semaine"
+                        >
+                          + Créer un type
+                        </button>
+                      )}
 
                       <button
                         type="button"
@@ -672,6 +742,80 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                     </div>
                   </div>
 
+                  {/* Mini-formulaire de création d'un type personnalisé */}
+                  {isCreatingType && onAddCustomWeekType && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="px-4 py-3 border-t border-stone-800/70 bg-stone-900/80 space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          placeholder="Nom du type (ex: Transition, Choc...)"
+                          value={newCustomTypeName}
+                          onChange={(e) => setNewCustomTypeName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              handleCreateAndSelectCustomType(wNum);
+                            }
+                          }}
+                          className="flex-1 min-w-[160px] bg-stone-950 border border-stone-700 rounded-xl px-3 py-1.5 text-xs text-stone-100 focus:outline-none focus:border-[#CF9A61]"
+                        />
+                        <input
+                          type="color"
+                          value={newCustomTypeColor}
+                          onChange={(e) => setNewCustomTypeColor(e.target.value)}
+                          className="w-8 h-8 rounded-lg cursor-pointer bg-stone-950 border border-stone-700 p-0.5"
+                          title="Choisir la couleur du type"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleCreateAndSelectCustomType(wNum)}
+                          className="text-[10px] font-black uppercase bg-[#CF9A61] text-stone-950 px-3 py-1.5 rounded-xl hover:bg-[#b88652] transition cursor-pointer"
+                        >
+                          Sauvegarder
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCreatingTypeForWeek(null)}
+                          className="text-[10px] font-bold text-stone-400 hover:text-stone-200 px-2 py-1 cursor-pointer"
+                        >
+                          Annuler
+                        </button>
+                      </div>
+
+                      {customWeekTypes.length > 0 && onDeleteCustomWeekType && (
+                        <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-stone-800/60">
+                          <span className="text-[9.5px] font-bold uppercase text-stone-400 mr-1">
+                            Types enregistrés :
+                          </span>
+                          {customWeekTypes.map((cwt) => (
+                            <span
+                              key={cwt.id}
+                              style={{
+                                borderColor: `${cwt.color}60`,
+                                color: cwt.color,
+                                backgroundColor: `${cwt.color}15`,
+                              }}
+                              className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-lg border"
+                            >
+                              <span>{cwt.label}</span>
+                              <button
+                                type="button"
+                                onClick={() => onDeleteCustomWeekType(cwt.id)}
+                                title={`Supprimer le type "${cwt.label}"`}
+                                className="hover:text-red-400 font-black cursor-pointer"
+                              >
+                                ✕
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Panneau de personnalisation libellé & couleur de la semaine */}
                   {(currentType === "custom" || isColorPickerOpen) && (
                     <div
@@ -679,10 +823,21 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                       className="px-4 py-3 border-t border-stone-800/70 bg-stone-900/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       {currentType === "custom" && (
-                        <div className="flex-1 min-w-[180px]">
-                          <label className="block text-[9.5px] uppercase font-bold text-stone-400 mb-1">
-                            Nom du type de semaine personnalisé
-                          </label>
+                        <div className="flex-1 min-w-[180px] space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="block text-[9.5px] uppercase font-bold text-stone-400">
+                              Nom du type de semaine personnalisé
+                            </label>
+                            {matchedCustomType && onDeleteCustomWeekType && (
+                              <button
+                                type="button"
+                                onClick={() => onDeleteCustomWeekType(matchedCustomType.id)}
+                                className="text-[9.5px] font-bold text-red-400 hover:underline cursor-pointer"
+                              >
+                                🗑️ Supprimer ce type
+                              </button>
+                            )}
+                          </div>
                           <input
                             type="text"
                             placeholder="Ex: Chocs, Prépa Trail, Transition..."

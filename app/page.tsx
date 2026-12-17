@@ -15,6 +15,7 @@ import {
   CompletedRun,
   AthleteProfile,
   WeekType,
+  CustomWeekType,
   Shoe,
   ChatMessage,
   LibraryWorkout,
@@ -551,6 +552,47 @@ export default function Home() {
 
   const [customCategories, setCustomCategories] = useState<LibraryCategory[]>([]);
   const [libraryWorkouts, setLibraryWorkouts] = useState<LibraryWorkout[]>([]);
+
+  const [customWeekTypes, setCustomWeekTypes] = useState<CustomWeekType[]>([]);
+
+  const handleAddCustomWeekType = async (label: string, color: string) => {
+    if (!session?.user || !label.trim()) return;
+    const newId = `cwt_${Date.now()}`;
+    const newItem: CustomWeekType = {
+      id: newId,
+      label: label.trim(),
+      color: color || "#CF9A61",
+    };
+
+    setCustomWeekTypes((prev) => [...prev, newItem]);
+
+    const { error } = await supabase.from("custom_week_types").insert([
+      {
+        id: newId,
+        user_id: session.user.id,
+        label: newItem.label,
+        color: newItem.color,
+      },
+    ]);
+
+    if (error) {
+      console.error("Erreur ajout type de semaine :", error.message);
+    }
+  };
+
+  const handleDeleteCustomWeekType = async (id: string) => {
+    if (!session?.user) return;
+    setCustomWeekTypes((prev) => prev.filter((t) => t.id !== id));
+
+    const { error } = await supabase
+      .from("custom_week_types")
+      .delete()
+      .eq("id", id);
+
+    if (error) {
+      console.error("Erreur suppression type de semaine :", error.message);
+    }
+  };
 
   const handleAddCategory = async (label: string, color?: string) => {
     if (!session?.user) return;
@@ -1539,6 +1581,22 @@ export default function Home() {
         );
       }
 
+      const { data: cwtData } = await supabase
+        .from("custom_week_types")
+        .select("*")
+        .eq("user_id", session.user.id)
+        .order("created_at", { ascending: true });
+
+      if (cwtData) {
+        setCustomWeekTypes(
+          cwtData.map((c: any) => ({
+            id: c.id,
+            label: c.label,
+            color: c.color || "#CF9A61",
+          }))
+        );
+      }
+
       const { data: libraryData } = await supabase
         .from("library_workouts")
         .select("*")
@@ -1789,7 +1847,6 @@ export default function Home() {
     fetchUserData();
   }, [session, inspectingAthleteId, isCoachInspecting, userRole]);
 
-  // Synchronisation en direct côté athlète lorsque le coach modifie VMA, FC ou modèles de zones
   useEffect(() => {
     if (!session?.user || userRole !== "athlete" || isCoachInspecting) return;
 
@@ -4019,6 +4076,9 @@ export default function Home() {
                     }}
                     isEditingPlan={Boolean(editingPlanId)}
                     onSavePlanInfoOnly={handleSavePlanInfoOnly}
+                    customWeekTypes={customWeekTypes}
+                    onAddCustomWeekType={handleAddCustomWeekType}
+                    onDeleteCustomWeekType={handleDeleteCustomWeekType}
                   />
                 )}
 
@@ -4086,7 +4146,6 @@ export default function Home() {
               />
             )}
 
-            {/* Profil */}
             {activeTab === "profil" && (
               isCoachInspecting && selectedAthlete ? (
                 <CoachAthleteProfileView

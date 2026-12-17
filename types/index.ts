@@ -9,7 +9,14 @@ export type WeekType =
   | "endurance"
   | "specifique"
   | "affutage"
-  | "custom";
+  | "custom"
+  | (string & {});
+
+export interface CustomWeekType {
+  id: string;
+  label: string;
+  color: string;
+}
 
 export interface WeekTypeConfig {
   label: string;
