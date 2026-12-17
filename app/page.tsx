@@ -2319,7 +2319,7 @@ export default function Home() {
   };
 
   const [draftWeekTypes, setDraftWeekTypes] = useState<
-    Record<number, { type: WeekType; customLabel?: string }>
+    Record<number, { type: WeekType; customLabel?: string; color?: string }>
   >({});
   const [draftWorkouts, setDraftWorkouts] = useState<Workout[]>([]);
 
@@ -2459,7 +2459,7 @@ export default function Home() {
     e.preventDefault();
     const weeks = calculateWeeks(newPlanForm.startDate, newPlanForm.eventDate);
 
-    const initialWeekTypes: Record<number, { type: WeekType; customLabel?: string }> = {};
+    const initialWeekTypes: Record<number, { type: WeekType; customLabel?: string; color?: string }> = {};
     for (let w = 1; w <= weeks; w++) {
       if (w === weeks) initialWeekTypes[w] = { type: "affutage" };
       else if (w % 4 === 0) initialWeekTypes[w] = { type: "recup" };
@@ -2603,8 +2603,22 @@ export default function Home() {
     setEditingPlanId(null);
   };
 
-  const handleUpdateWeekType = (weekNum: number, type: WeekType, customLabel?: string) => {
-    setDraftWeekTypes((prev) => ({ ...prev, [weekNum]: { type, customLabel } }));
+  const handleUpdateWeekType = (
+    weekNum: number,
+    type: WeekType,
+    customLabel?: string,
+    color?: string
+  ) => {
+    setDraftWeekTypes((prev) => ({
+      ...prev,
+      [weekNum]: {
+        ...prev[weekNum],
+        type,
+        customLabel:
+          customLabel !== undefined ? customLabel : prev[weekNum]?.customLabel,
+        color: color !== undefined ? color : prev[weekNum]?.color,
+      },
+    }));
   };
 
   const handleAddWorkoutToDay = (weekNumber: number, dayIndex: number) => {
