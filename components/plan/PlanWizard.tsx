@@ -701,37 +701,63 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                       )}
 
                       {isColorPickerOpen && (
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between gap-3">
-                            <span className="text-[9.5px] uppercase font-bold text-stone-400">
-                              Couleur de la semaine
-                            </span>
+                        <div className="space-y-2 flex-1 max-w-md">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
                             <div className="flex items-center gap-2">
-                              <input
-                                type="color"
-                                value={activeColor}
-                                onChange={(e) =>
+                              <span className="text-[9.5px] uppercase font-bold text-stone-400">
+                                Palette de couleurs
+                              </span>
+                              <span className="text-[10px] font-mono text-stone-300 bg-stone-950 px-1.5 py-0.5 rounded border border-stone-800">
+                                {activeColor.toUpperCase()}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <label className="flex items-center gap-1 text-[10px] font-bold text-stone-300 bg-stone-950 hover:bg-stone-800 px-2 py-1 rounded-lg border border-stone-800 cursor-pointer">
+                                <span>🎨 Libre</span>
+                                <input
+                                  type="color"
+                                  value={activeColor}
+                                  onChange={(e) =>
+                                    onUpdateWeekType(
+                                      wNum,
+                                      currentType,
+                                      wTypeObj?.customLabel,
+                                      e.target.value
+                                    )
+                                  }
+                                  className="w-4 h-4 rounded cursor-pointer bg-transparent border-0"
+                                  title="Choisir n'importe quelle couleur"
+                                />
+                              </label>
+
+                              <button
+                                type="button"
+                                onClick={() =>
                                   onUpdateWeekType(
                                     wNum,
                                     currentType,
                                     wTypeObj?.customLabel,
-                                    e.target.value
+                                    WEEK_TYPES_CONFIG[currentType]?.defaultColor
                                   )
                                 }
-                                className="w-6 h-6 rounded cursor-pointer bg-transparent border-0"
-                                title="Choisir une couleur hexadécimale"
-                              />
+                                className="text-[10px] font-bold text-[#CF9A61] hover:underline cursor-pointer"
+                                title="Réinitialiser la couleur par défaut du type"
+                              >
+                                Réinitialiser
+                              </button>
+
                               <button
                                 type="button"
                                 onClick={() => setOpenColorPickerWeek(null)}
                                 className="text-[10px] font-bold text-stone-400 hover:text-stone-200 cursor-pointer"
                               >
-                                Fermer
+                                ✕
                               </button>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-1.5 flex-wrap">
+                          <div className="grid grid-cols-8 sm:grid-cols-12 gap-1.5 p-2 rounded-2xl bg-stone-950/90 border border-stone-800">
                             {WEEK_COLOR_PALETTE.map((swatch) => {
                               const isSelected =
                                 activeColor.toLowerCase() === swatch.hex.toLowerCase();
@@ -747,12 +773,12 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                       swatch.hex
                                     )
                                   }
-                                  title={swatch.label}
+                                  title={`${swatch.label} (${swatch.hex})`}
                                   style={{ backgroundColor: swatch.hex }}
-                                  className={`w-5 h-5 rounded-full transition cursor-pointer ${
+                                  className={`w-6 h-6 rounded-lg transition cursor-pointer ${
                                     isSelected
-                                      ? "ring-2 ring-white scale-110"
-                                      : "opacity-80 hover:opacity-100"
+                                      ? "ring-2 ring-white scale-110 z-10"
+                                      : "opacity-85 hover:opacity-100 hover:scale-105"
                                   }`}
                                 />
                               );

@@ -134,14 +134,37 @@ export const WEEK_TYPES_CONFIG: Record<
 };
 
 export const WEEK_COLOR_PALETTE: { label: string; hex: string }[] = [
-  { label: "Rouge", hex: "#EF4444" },
-  { label: "Vert", hex: "#22C55E" },
-  { label: "Bleu ciel", hex: "#38BDF8" },
-  { label: "Bleu", hex: "#3B82F6" },
-  { label: "Orange", hex: "#F97316" },
-  { label: "Violet", hex: "#A855F7" },
+  // Rouges & Roses
+  { label: "Rouge vif", hex: "#EF4444" },
+  { label: "Cramoisi", hex: "#DC2626" },
+  { label: "Corail", hex: "#F87171" },
   { label: "Rose", hex: "#EC4899" },
+  { label: "Magenta", hex: "#D946EF" },
+  { label: "Rose pâle", hex: "#F472B6" },
+
+  // Oranges & Jaunes / Dorés
+  { label: "Orange", hex: "#F97316" },
+  { label: "Ambre", hex: "#F59E0B" },
   { label: "Doré", hex: "#CF9A61" },
+  { label: "Jaune", hex: "#EAB308" },
+  { label: "Citron vert", hex: "#84CC16" },
+
+  // Verts
+  { label: "Vert", hex: "#22C55E" },
   { label: "Émeraude", hex: "#10B981" },
+  { label: "Menthe", hex: "#34D399" },
+  { label: "Sarcelle", hex: "#14B8A6" },
+
+  // Bleus & Cyans
+  { label: "Cyan", hex: "#38BDF8" },
+  { label: "Bleu ciel", hex: "#0EA5E9" },
+  { label: "Bleu", hex: "#3B82F6" },
+  { label: "Bleu roi", hex: "#2563EB" },
+  { label: "Indigo", hex: "#6366F1" },
+  { label: "Violet", hex: "#A855F7" },
+
+  // Neutres & Terres
+  { label: "Taupe", hex: "#A8A29E" },
   { label: "Ardoise", hex: "#64748B" },
+  { label: "Gris pierre", hex: "#78716C" },
 ];
