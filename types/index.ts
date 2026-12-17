@@ -5,9 +5,25 @@ export type UserRole = "athlete" | "coach";
 export type WeekType =
   | "recup"
   | "charge"
+  | "vitesse"
+  | "endurance"
   | "specifique"
   | "affutage"
   | "custom";
+
+export interface WeekTypeConfig {
+  label: string;
+  defaultColor: string;
+  badgeBgClass?: string;
+  badgeTextClass?: string;
+  badgeBorderClass?: string;
+}
+
+export interface PlanWeekTypeEntry {
+  type: WeekType;
+  customLabel?: string;
+  color?: string;
+}
 
 export type WorkoutType =
   | "repos"
@@ -43,11 +59,11 @@ export interface WorkoutStep {
   type: StepType;
   durationOrDist?: string;
   endCondition?: EndCondition;
-  
+
   // Gestion des cibles (allure brute, zone vma, zone fc, rpe)
   goalType?: GoalType;
   goalValue?: string;
-  
+
   // Allure brute existante
   paceMin?: string; // Allure rapide (ex: "4:15")
   paceMax?: string; // Allure lente (ex: "4:25")
@@ -126,7 +142,7 @@ export interface Plan {
   eventDate: string; // Format YYYY-MM-DD
   durationWeeks?: string;
   totalWeeks?: number;
-  weekTypes?: Record<number, { type: WeekType; customLabel?: string }>;
+  weekTypes?: Record<number, PlanWeekTypeEntry>;
   isActive?: boolean;
   is_active?: boolean;
   isArchived?: boolean;

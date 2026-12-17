@@ -2,11 +2,13 @@
 
 import React, { useState } from "react";
 import { Workout, WeekType } from "../../types";
-import { WEEK_TYPES_CONFIG } from "../../constants";
+import { WEEK_TYPES_CONFIG, WEEK_COLOR_PALETTE } from "../../constants";
 import {
   calculateWeeks,
   safeFormatDateFr,
   getWeekTypeLabel,
+  getWeekTypeColor,
+  getWeekTypeBadgeStyle,
   getWeekDateRange,
   getExactDayDate,
   calculateWeeklyPlannedKm,
@@ -24,6 +26,12 @@ const DAYS_ORDER_FR = [
   "Dimanche",
 ];
 
+type WeekTypeDraftEntry = {
+  type: WeekType;
+  customLabel?: string;
+  color?: string;
+};
+
 interface PlanWizardProps {
   planCreationStep: 1 | 2;
   setPlanCreationStep: React.Dispatch<React.SetStateAction<1 | 2>>;
@@ -39,12 +47,17 @@ interface PlanWizardProps {
     eventDate: string;
   };
   setNewPlanForm: React.Dispatch<React.SetStateAction<any>>;
-  draftWeekTypes: Record<number, { type: WeekType; customLabel?: string }>;
+  draftWeekTypes: Record<number, WeekTypeDraftEntry>;
   draftWorkouts: Workout[];
   openCreationWeeks: Record<number, boolean>;
   toggleCreationWeekAccordion: (wNum: number) => void;
   onStartSetup: (e: React.FormEvent) => void;
-  onUpdateWeekType: (weekNum: number, type: WeekType, customLabel?: string) => void;
+  onUpdateWeekType: (
+    weekNum: number,
+    type: WeekType,
+    customLabel?: string,
+    color?: string
+  ) => void;
   onAddWorkoutToDay: (weekNumber: number, dayIndex: number) => void;
   onDeleteWorkout: (workoutId: string) => void;
   onUpdateDraftWorkout: (id: string, field: keyof Workout, value: any) => void;
@@ -113,6 +126,8 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
   // État local pour le Drag and Drop
   const [draggedWorkoutId, setDraggedWorkoutId] = useState<string | null>(null);
   const [dragOverTarget, setDragOverTarget] = useState<string | null>(null);
+  // État local pour afficher/masquer le sélecteur de couleur par semaine
+  const [openColorPickerWeek, setOpenColorPickerWeek] = useState<number | null>(null);
 
   const handleDragStart = (e: React.DragEvent, workoutId: string) => {
     e.dataTransfer.setData("text/plain", workoutId);
@@ -535,11 +550,11 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
             {Array.from({ length: totalWeeks }, (_, i) => i + 1).map((wNum) => {
               const isOpen = openCreationWeeks[wNum] ?? wNum === 1;
               const wTypeObj = draftWeekTypes[wNum];
+              const currentType: WeekType = wTypeObj?.type || "charge";
               const wLabel = getWeekTypeLabel(wTypeObj);
-              const weekTypeBadgeClass =
-                wTypeObj && WEEK_TYPES_CONFIG[wTypeObj.type]
-                  ? WEEK_TYPES_CONFIG[wTypeObj.type].badgeClass
-                  : "bg-stone-900 text-stone-300 border-stone-800";
+              const badgeStyle = getWeekTypeBadgeStyle(wTypeObj);
+              const activeColor = getWeekTypeColor(wTypeObj);
+              const isColorPickerOpen = openColorPickerWeek === wNum;
 
               const weekWorkouts = draftWorkouts.filter(
                 (w) => w.weekNumber === wNum
@@ -567,7 +582,8 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
 
                         {wTypeObj && (
                           <span
-                            className={`text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-md border ${weekTypeBadgeClass}`}
+                            style={badgeStyle}
+                            className="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-md border"
                           >
                             {wLabel}
                           </span>
@@ -585,29 +601,40 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                     </div>
 
                     <div
-                      className="flex items-center gap-2"
+                      className="flex items-center gap-2 flex-wrap justify-end"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <select
-                        value={draftWeekTypes[wNum]?.type || "charge"}
-                        onChange={(e) =>
+                        value={currentType}
+                        onChange={(e) => {
+                          const nextType = e.target.value as WeekType;
+                          const nextDefaultColor =
+                            WEEK_TYPES_CONFIG[nextType]?.defaultColor || activeColor;
                           onUpdateWeekType(
                             wNum,
-                            e.target.value as WeekType,
-                            draftWeekTypes[wNum]?.customLabel
-                          )
-                        }
-                        className={`px-2 py-1 text-[10px] font-bold rounded-lg border focus:outline-none cursor-pointer ${
-                          WEEK_TYPES_CONFIG[
-                            draftWeekTypes[wNum]?.type || "charge"
-                          ]?.badgeClass
-                        }`}
+                            nextType,
+                            wTypeObj?.customLabel,
+                            nextDefaultColor
+                          );
+                        }}
+                        style={{
+                          backgroundColor: badgeStyle.backgroundColor,
+                          color: badgeStyle.color,
+                          borderColor: badgeStyle.borderColor,
+                        }}
+                        className="px-2 py-1 text-[10px] font-bold rounded-lg border focus:outline-none cursor-pointer"
                       >
                         <option value="recup" className="bg-stone-900 text-sky-300">
                           Récupération
                         </option>
                         <option value="charge" className="bg-stone-900 text-orange-300">
                           Montée en charge
+                        </option>
+                        <option value="vitesse" className="bg-stone-900 text-red-400">
+                          Vitesse
+                        </option>
+                        <option value="endurance" className="bg-stone-900 text-emerald-400">
+                          Endurance
                         </option>
                         <option value="specifique" className="bg-stone-900 text-purple-300">
                           Spécifique
@@ -622,6 +649,21 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
 
                       <button
                         type="button"
+                        onClick={() =>
+                          setOpenColorPickerWeek(isColorPickerOpen ? null : wNum)
+                        }
+                        title="Personnaliser la couleur de la semaine"
+                        className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-800 text-[10px] font-bold text-stone-300 transition cursor-pointer"
+                      >
+                        <span
+                          style={{ backgroundColor: activeColor }}
+                          className="w-3 h-3 rounded-full border border-white/30 inline-block"
+                        />
+                        <span>Couleur</span>
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => toggleCreationWeekAccordion(wNum)}
                         className="text-stone-400 text-xs font-bold bg-stone-900 px-2.5 py-1 rounded-xl border border-stone-800 cursor-pointer"
                       >
@@ -629,6 +671,97 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                       </button>
                     </div>
                   </div>
+
+                  {/* Panneau de personnalisation libellé & couleur de la semaine */}
+                  {(currentType === "custom" || isColorPickerOpen) && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="px-4 py-3 border-t border-stone-800/70 bg-stone-900/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      {currentType === "custom" && (
+                        <div className="flex-1 min-w-[180px]">
+                          <label className="block text-[9.5px] uppercase font-bold text-stone-400 mb-1">
+                            Nom du type de semaine personnalisé
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="Ex: Chocs, Prépa Trail, Transition..."
+                            value={wTypeObj?.customLabel || ""}
+                            onChange={(e) =>
+                              onUpdateWeekType(
+                                wNum,
+                                "custom",
+                                e.target.value,
+                                activeColor
+                              )
+                            }
+                            className="w-full bg-stone-950 border border-stone-800 rounded-xl px-3 py-1.5 text-xs text-stone-100 focus:outline-none focus:border-[#CF9A61]"
+                          />
+                        </div>
+                      )}
+
+                      {isColorPickerOpen && (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="text-[9.5px] uppercase font-bold text-stone-400">
+                              Couleur de la semaine
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="color"
+                                value={activeColor}
+                                onChange={(e) =>
+                                  onUpdateWeekType(
+                                    wNum,
+                                    currentType,
+                                    wTypeObj?.customLabel,
+                                    e.target.value
+                                  )
+                                }
+                                className="w-6 h-6 rounded cursor-pointer bg-transparent border-0"
+                                title="Choisir une couleur hexadécimale"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setOpenColorPickerWeek(null)}
+                                className="text-[10px] font-bold text-stone-400 hover:text-stone-200 cursor-pointer"
+                              >
+                                Fermer
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {WEEK_COLOR_PALETTE.map((swatch) => {
+                              const isSelected =
+                                activeColor.toLowerCase() === swatch.hex.toLowerCase();
+                              return (
+                                <button
+                                  key={swatch.hex}
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateWeekType(
+                                      wNum,
+                                      currentType,
+                                      wTypeObj?.customLabel,
+                                      swatch.hex
+                                    )
+                                  }
+                                  title={swatch.label}
+                                  style={{ backgroundColor: swatch.hex }}
+                                  className={`w-5 h-5 rounded-full transition cursor-pointer ${
+                                    isSelected
+                                      ? "ring-2 ring-white scale-110"
+                                      : "opacity-80 hover:opacity-100"
+                                  }`}
+                                />
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {isOpen && (
                     <div className="p-4 pt-2 space-y-4 border-t border-stone-800/60 bg-stone-900/40">

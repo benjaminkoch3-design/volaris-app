@@ -27,6 +27,40 @@ export const getWeekTypeLabel = (typeObj?: { type: WeekType; customLabel?: strin
   return WEEK_TYPES_CONFIG[typeObj.type]?.label || "Montée en charge";
 };
 
+export const getWeekTypeColor = (typeObj?: {
+  type: WeekType;
+  customLabel?: string;
+  color?: string;
+}): string => {
+  if (typeObj?.color && /^#[0-9A-Fa-f]{6}$/.test(typeObj.color.trim())) {
+    return typeObj.color.trim();
+  }
+  const activeType: WeekType = typeObj?.type || "charge";
+  return WEEK_TYPES_CONFIG[activeType]?.defaultColor || "#F97316";
+};
+
+const hexToRgba = (hex: string, alpha: number): string => {
+  const clean = hex.replace("#", "");
+  if (clean.length !== 6) return `rgba(249, 115, 22, ${alpha})`;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+};
+
+export const getWeekTypeBadgeStyle = (typeObj?: {
+  type: WeekType;
+  customLabel?: string;
+  color?: string;
+}) => {
+  const color = getWeekTypeColor(typeObj);
+  return {
+    backgroundColor: hexToRgba(color, 0.18),
+    color,
+    borderColor: hexToRgba(color, 0.45),
+  };
+};
+
 export const getStepTypeLabel = (type: string) => {
   switch (type) {
     case "echauffement":
@@ -422,7 +456,6 @@ export function getStepPaceInSeconds(
   if (step.targetPace) return parsePaceToSeconds(step.targetPace);
   if (step.goalValue) return parsePaceToSeconds(step.goalValue);
 
-  // Résolution des templates VMA selon le rôle (Coach vs Athlète)
   const isCoach = userRole === "coach";
   const activeTemplates = isCoach
     ? (coachVmaTemplates && coachVmaTemplates.length > 0 ? coachVmaTemplates : vmaTemplates)
@@ -431,7 +464,6 @@ export function getStepPaceInSeconds(
   const parsedVma = typeof vma === "string" ? parseFloat(vma.replace(",", ".")) : Number(vma);
   const hasValidVma = !isNaN(parsedVma) && parsedVma > 0;
 
-  // Si zone VMA explicitement configurée dans le bloc
   if (step.goalType === "vma_zone" && (step.targetZoneId || (step as any).targetZoneName) && activeTemplates && activeTemplates.length > 0) {
     const zone = findZoneInTemplates(activeTemplates, step.targetZoneId, (step as any).targetZoneName);
     if (zone && hasValidVma) {
@@ -444,7 +476,6 @@ export function getStepPaceInSeconds(
     }
   }
 
-  // Si zone FC explicitement configurée dans le bloc
   if (step.goalType === "hr_zone" && (step.targetZoneId || (step as any).targetZoneName)) {
     const activeHrTemplates = isCoach
       ? (coachHrTemplates && coachHrTemplates.length > 0 ? coachHrTemplates : hrTemplates)
@@ -474,11 +505,9 @@ export function getStepPaceInSeconds(
     }
   }
 
-  // Récupération à la marche : estimation fixée à 10'00 /km (600s)
   const isWalking = step.type === "recup_marche" || Boolean((step as any).isWalkingRecovery);
   if (isWalking) return 600;
 
-  // Application des pourcentages de VMA : 85% pour corps, 65% pour échauffement/récup/calme
   const isCorps = step.type === "corps";
   const targetPct = isCorps ? 0.85 : 0.65;
 
@@ -487,11 +516,9 @@ export function getStepPaceInSeconds(
     if (speed > 0) return Math.round(3600 / speed);
   }
 
-  // Repli total si VMA absente : 4:30/km (270s) pour corps, 6:00/km (360s) pour les autres
   return isCorps ? 270 : 360;
 }
 
-// Convertisseur précis durée / distance avec support du bouton Lap
 export function parseStepMetricsValues(
   rawVal: string,
   endCondition?: "distance" | "temps" | "lap_button" | string

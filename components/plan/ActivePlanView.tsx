@@ -2,11 +2,11 @@
 
 import React, { useState, useEffect } from "react";
 import { Plan, Workout, WeekType } from "../../types";
-import { WEEK_TYPES_CONFIG } from "../../constants";
 import { supabase } from "../../lib/supabaseClient";
 import {
   getCurrentWeekNumber,
   getWeekTypeLabel,
+  getWeekTypeBadgeStyle,
   calculateWeeklyPlannedKm,
   calculateWeeklyCompletedKmDeduplicated,
   getWeekDateRange,
@@ -45,12 +45,6 @@ const getRpeGradientColor = (rpeStr?: string) => {
   if (rpe <= 5) return "#f59e0b";
   if (rpe <= 7) return "#f97316";
   return "#ef4444";
-};
-
-const getWeekTypeBadgeClass = (weekTypeObj?: { type: WeekType; customLabel?: string }) => {
-  if (!weekTypeObj) return "bg-stone-800 text-stone-300 border-stone-700";
-  const config = WEEK_TYPES_CONFIG[weekTypeObj.type];
-  return config ? config.badgeClass : "bg-stone-800 text-stone-300 border-stone-700";
 };
 
 export const ActivePlanView: React.FC<ActivePlanViewProps> = ({
@@ -220,10 +214,16 @@ export const ActivePlanView: React.FC<ActivePlanViewProps> = ({
 
         <div className="flex justify-between items-center pt-2 border-t border-stone-950/10 flex-wrap gap-2">
           {(() => {
-            const curWeekType = currentWeekNum !== null ? activePlan.weekTypes?.[currentWeekNum] : undefined;
-            const badgeClass = getWeekTypeBadgeClass(curWeekType);
+            const curWeekType =
+              currentWeekNum !== null
+                ? activePlan.weekTypes?.[currentWeekNum]
+                : undefined;
+            const badgeStyle = getWeekTypeBadgeStyle(curWeekType);
             return curWeekType ? (
-              <span className={`text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full border shadow-sm ${badgeClass}`}>
+              <span
+                style={badgeStyle}
+                className="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full border shadow-sm bg-stone-950/85"
+              >
                 Phase en cours : {getWeekTypeLabel(curWeekType)}
               </span>
             ) : (
@@ -279,7 +279,7 @@ export const ActivePlanView: React.FC<ActivePlanViewProps> = ({
           {Array.from({ length: totalWeeksNum }, (_, i) => i + 1).map((wNum) => {
             const weekTypeVal = activePlan.weekTypes?.[wNum];
             const wLabel = getWeekTypeLabel(weekTypeVal);
-            const badgeClass = getWeekTypeBadgeClass(weekTypeVal);
+            const badgeStyle = getWeekTypeBadgeStyle(weekTypeVal);
             const isCurrentWeek = currentWeekNum !== null && wNum === currentWeekNum;
             const isOpen = openWeeks[wNum] ?? isCurrentWeek;
 
@@ -326,7 +326,10 @@ export const ActivePlanView: React.FC<ActivePlanViewProps> = ({
                       )}
 
                       {weekTypeVal && (
-                        <span className={`text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-md border ${badgeClass}`}>
+                        <span
+                          style={badgeStyle}
+                          className="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-md border"
+                        >
                           {wLabel}
                         </span>
                       )}
@@ -507,7 +510,7 @@ export const ActivePlanView: React.FC<ActivePlanViewProps> = ({
                                               >
                                                 {isDone ? "✓" : ""}
                                               </div>
-                                              
+
                                               <h5
                                                 className={`text-xs font-bold truncate ${
                                                   isDone

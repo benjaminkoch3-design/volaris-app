@@ -1,6 +1,6 @@
 // src/constants/index.ts
 
-import { WorkoutType, WeekType } from "../types";
+import { WorkoutType, WeekType, WeekTypeConfig } from "../types";
 
 export const DAYS_LIST = [
   "Lundi",
@@ -94,26 +94,54 @@ export const WORKOUT_TYPES_CONFIG: Record<
 
 export const WEEK_TYPES_CONFIG: Record<
   WeekType,
-  { label: string; badgeClass: string }
+  WeekTypeConfig & { badgeClass: string }
 > = {
   recup: {
     label: "Récupération",
+    defaultColor: "#38BDF8",
     badgeClass: "bg-sky-500/20 text-sky-300 border-sky-500/30",
   },
   charge: {
     label: "Montée en charge",
+    defaultColor: "#F97316",
     badgeClass: "bg-orange-500/20 text-orange-300 border-orange-500/30",
+  },
+  vitesse: {
+    label: "Vitesse",
+    defaultColor: "#EF4444", // Rouge
+    badgeClass: "bg-red-500/20 text-red-300 border-red-500/30",
+  },
+  endurance: {
+    label: "Endurance",
+    defaultColor: "#22C55E", // Vert
+    badgeClass: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
   },
   specifique: {
     label: "Spécifique",
+    defaultColor: "#A855F7",
     badgeClass: "bg-purple-500/20 text-purple-300 border-purple-500/30",
   },
   affutage: {
     label: "Affûtage",
+    defaultColor: "#EC4899",
     badgeClass: "bg-pink-500/20 text-pink-300 border-pink-500/30",
   },
   custom: {
     label: "Personnalisé",
+    defaultColor: "#CF9A61",
     badgeClass: "bg-stone-800 text-stone-200 border-stone-700",
   },
 };
+
+export const WEEK_COLOR_PALETTE: { label: string; hex: string }[] = [
+  { label: "Rouge", hex: "#EF4444" },
+  { label: "Vert", hex: "#22C55E" },
+  { label: "Bleu ciel", hex: "#38BDF8" },
+  { label: "Bleu", hex: "#3B82F6" },
+  { label: "Orange", hex: "#F97316" },
+  { label: "Violet", hex: "#A855F7" },
+  { label: "Rose", hex: "#EC4899" },
+  { label: "Doré", hex: "#CF9A61" },
+  { label: "Émeraude", hex: "#10B981" },
+  { label: "Ardoise", hex: "#64748B" },
+];
