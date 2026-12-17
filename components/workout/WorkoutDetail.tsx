@@ -17,6 +17,7 @@ import {
 } from "../common/BrandLogos";
 import { WorkoutTelemetryModal } from "./WorkoutTelemetryModal";
 import { PaceProfileChart } from "./PaceProfileChart";
+import { CustomWorkoutType } from "./WorkoutEditor";
 
 interface WorkoutDetailProps {
   workout: Workout;
@@ -32,6 +33,7 @@ interface WorkoutDetailProps {
   athleteHrTemplates?: any[];
   coachVmaTemplates?: any[];
   coachHrTemplates?: any[];
+  customWorkoutTypes?: CustomWorkoutType[];
 }
 
 const getRpeColor = (rpe: number): { text: string; bg: string; border: string } => {
@@ -97,9 +99,16 @@ export const WorkoutDetail: React.FC<WorkoutDetailProps> = ({
   athleteHrTemplates = [],
   coachVmaTemplates = [],
   coachHrTemplates = [],
+  customWorkoutTypes = [],
 }) => {
   const isCoach = userRole === "coach";
+  const matchedCustomType = customWorkoutTypes.find(
+    (t) =>
+      `custom:${t.id}` === workout.type ||
+      t.label.toLowerCase() === String(workout.type || "").toLowerCase()
+  );
   const typeConfig = WORKOUT_TYPES_CONFIG[workout.type] || WORKOUT_TYPES_CONFIG.footing;
+  const displayTypeLabel = matchedCustomType ? matchedCustomType.label : typeConfig.label;
 
   const effectiveVma = resolveEffectiveVma(userRole, vma, workout);
   const numericVma = effectiveVma;
@@ -255,7 +264,6 @@ export const WorkoutDetail: React.FC<WorkoutDetailProps> = ({
   const renderPaceBadge = (step: WorkoutStep) => {
     const stepAny = step as any;
 
-    // 1. Si la cible est une zone VMA
     if (step.goalType === "vma_zone" && (step.targetZoneId || stepAny.targetZoneName) && defaultVmaTemplate?.zones) {
       const selectedVmaZone = defaultVmaTemplate.zones.find(
         (z: any, zIdx: number) =>
@@ -290,7 +298,6 @@ export const WorkoutDetail: React.FC<WorkoutDetailProps> = ({
       }
     }
 
-    // 2. Si la cible est une zone FC
     if (step.goalType === "hr_zone" && (step.targetZoneId || stepAny.targetZoneName) && defaultHrTemplate?.zones) {
       const selectedHrZone = defaultHrTemplate.zones.find(
         (z: any, zIdx: number) =>
@@ -323,7 +330,6 @@ export const WorkoutDetail: React.FC<WorkoutDetailProps> = ({
       }
     }
 
-    // 3. RPE Cible
     if (step.goalType === "rpe" && step.targetRpe) {
       return (
         <div className="text-right">
@@ -337,7 +343,6 @@ export const WorkoutDetail: React.FC<WorkoutDetailProps> = ({
       );
     }
 
-    // 4. Allure classique
     const slowPace = step.paceMax;
     const fastPace = step.paceMin;
 
@@ -448,8 +453,21 @@ export const WorkoutDetail: React.FC<WorkoutDetailProps> = ({
               <span className="text-[10px] font-bold text-[#CF9A61] uppercase tracking-wider block">
                 Semaine {workout.weekNumber} • {workout.dayName}
               </span>
-              <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${typeConfig.badgeClass}`}>
-                {typeConfig.label}
+              <span
+                style={
+                  matchedCustomType
+                    ? {
+                        color: matchedCustomType.color,
+                        borderColor: `${matchedCustomType.color}80`,
+                        backgroundColor: `${matchedCustomType.color}15`,
+                      }
+                    : undefined
+                }
+                className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${
+                  matchedCustomType ? "" : typeConfig.badgeClass
+                }`}
+              >
+                {displayTypeLabel}
               </span>
             </div>
             <h3 className="text-lg font-black uppercase text-stone-100">
@@ -535,7 +553,6 @@ export const WorkoutDetail: React.FC<WorkoutDetailProps> = ({
           </div>
         )}
 
-        {/* PROFIL D'ALLURE CHRONOLOGIQUE */}
         <PaceProfileChart
           steps={workout.steps}
           vma={numericVma}

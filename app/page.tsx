@@ -57,7 +57,7 @@ import { AthleteWorkoutLibraryView } from "../components/profile/AthleteWorkoutL
 
 // Home & Workouts
 import { AthleteDashboard } from "../components/home/AthleteDashboard";
-import { WorkoutEditor } from "../components/workout/WorkoutEditor";
+import { WorkoutEditor, CustomWorkoutType } from "../components/workout/WorkoutEditor";
 import { WorkoutDetail } from "../components/workout/WorkoutDetail";
 import { WorkoutDebriefView } from "../components/workout/WorkoutDebriefView";
 
@@ -591,6 +591,68 @@ export default function Home() {
 
     if (error) {
       console.error("Erreur suppression type de semaine :", error.message);
+    }
+  };
+
+  const [customWorkoutTypes, setCustomWorkoutTypes] = useState<CustomWorkoutType[]>([]);
+
+  const handleAddCustomWorkoutType = async (label: string, color: string) => {
+    const trimmed = label.trim();
+    if (!trimmed) return;
+    const resolvedColor = color || "#CF9A61";
+
+    const existing = customWorkoutTypes.find(
+      (t) => t.label.trim().toLowerCase() === trimmed.toLowerCase()
+    );
+
+    if (existing) {
+      setCustomWorkoutTypes((prev) =>
+        prev.map((t) => (t.id === existing.id ? { ...t, color: resolvedColor } : t))
+      );
+      if (session?.user) {
+        await supabase
+          .from("custom_workout_types")
+          .update({ color: resolvedColor })
+          .eq("id", existing.id);
+      }
+      return;
+    }
+
+    const newId = `cwt_type_${Date.now()}`;
+    const newItem: CustomWorkoutType = {
+      id: newId,
+      label: trimmed,
+      color: resolvedColor,
+    };
+
+    setCustomWorkoutTypes((prev) => [...prev, newItem]);
+
+    if (session?.user) {
+      const { error } = await supabase.from("custom_workout_types").insert([
+        {
+          id: newId,
+          user_id: session.user.id,
+          label: newItem.label,
+          color: newItem.color,
+        },
+      ]);
+      if (error) {
+        console.error("Erreur ajout type de séance :", error.message);
+      }
+    }
+  };
+
+  const handleDeleteCustomWorkoutType = async (id: string) => {
+    setCustomWorkoutTypes((prev) => prev.filter((t) => t.id !== id));
+
+    if (session?.user) {
+      const { error } = await supabase
+        .from("custom_workout_types")
+        .delete()
+        .eq("id", id);
+      if (error) {
+        console.error("Erreur suppression type de séance :", error.message);
+      }
     }
   };
 
@@ -1590,6 +1652,22 @@ export default function Home() {
       if (cwtData) {
         setCustomWeekTypes(
           cwtData.map((c: any) => ({
+            id: c.id,
+            label: c.label,
+            color: c.color || "#CF9A61",
+          }))
+        );
+      }
+
+      const { data: cwtTypesData, error: cwtTypesError } = await supabase
+        .from("custom_workout_types")
+        .select("*")
+        .eq("user_id", session.user.id)
+        .order("created_at", { ascending: true });
+
+      if (!cwtTypesError && cwtTypesData) {
+        setCustomWorkoutTypes(
+          cwtTypesData.map((c: any) => ({
             id: c.id,
             label: c.label,
             color: c.color || "#CF9A61",
@@ -3607,6 +3685,9 @@ export default function Home() {
         athleteHrTemplates={athleteHrTemplates}
         coachVmaTemplates={coachZoneTemplates}
         coachHrTemplates={coachHrZoneTemplates}
+        customWorkoutTypes={customWorkoutTypes}
+        onAddCustomWorkoutType={handleAddCustomWorkoutType}
+        onDeleteCustomWorkoutType={handleDeleteCustomWorkoutType}
       />
     );
   }
@@ -3662,6 +3743,7 @@ export default function Home() {
         athleteHrTemplates={athleteHrTemplates}
         coachVmaTemplates={coachZoneTemplates}
         coachHrTemplates={coachHrZoneTemplates}
+        customWorkoutTypes={customWorkoutTypes}
       />
     );
   }
