@@ -142,6 +142,7 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
   const [creatingTypeForWeek, setCreatingTypeForWeek] = useState<number | null>(null);
   const [newCustomTypeName, setNewCustomTypeName] = useState<string>("");
   const [newCustomTypeColor, setNewCustomTypeColor] = useState<string>("#CF9A61");
+  const [confirmDeleteTypeId, setConfirmDeleteTypeId] = useState<string | null>(null);
 
   const handleDragStart = (e: React.DragEvent, workoutId: string) => {
     e.dataTransfer.setData("text/plain", workoutId);
@@ -197,6 +198,24 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
     setNewCustomTypeName("");
     setNewCustomTypeColor("#CF9A61");
     setCreatingTypeForWeek(null);
+  };
+
+  const handleRequestDeleteCustomWeekType = (cwt: CustomWeekType, wNum: number) => {
+    if (!onDeleteCustomWeekType) return;
+    const ok = window.confirm(
+      `Supprimer le type de semaine « ${cwt.label} » ? Cette action est irréversible.`
+    );
+    if (!ok) return;
+
+    onDeleteCustomWeekType(cwt.id);
+    setConfirmDeleteTypeId(null);
+
+    if (
+      draftWeekTypes[wNum]?.type === "custom" &&
+      draftWeekTypes[wNum]?.customLabel?.toLowerCase() === cwt.label.toLowerCase()
+    ) {
+      onUpdateWeekType(wNum, "charge", undefined, WEEK_TYPES_CONFIG.charge.defaultColor);
+    }
   };
 
   return (
@@ -722,13 +741,13 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                           setOpenColorPickerWeek(isColorPickerOpen ? null : wNum)
                         }
                         title="Personnaliser la couleur de la semaine"
-                        className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-800 text-[10px] font-bold text-stone-300 transition cursor-pointer"
+                        aria-label="Personnaliser la couleur de la semaine"
+                        className="flex items-center justify-center p-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-800 transition cursor-pointer"
                       >
                         <span
                           style={{ backgroundColor: activeColor }}
-                          className="w-3 h-3 rounded-full border border-white/30 inline-block"
+                          className="w-3.5 h-3.5 rounded-full border border-white/30 inline-block"
                         />
-                        <span>Couleur</span>
                       </button>
 
                       <button
@@ -789,27 +808,63 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                           <span className="text-[9.5px] font-bold uppercase text-stone-400 mr-1">
                             Types enregistrés :
                           </span>
-                          {customWeekTypes.map((cwt) => (
-                            <span
-                              key={cwt.id}
-                              style={{
-                                borderColor: `${cwt.color}60`,
-                                color: cwt.color,
-                                backgroundColor: `${cwt.color}15`,
-                              }}
-                              className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-lg border"
-                            >
-                              <span>{cwt.label}</span>
-                              <button
-                                type="button"
-                                onClick={() => onDeleteCustomWeekType(cwt.id)}
-                                title={`Supprimer le type "${cwt.label}"`}
-                                className="hover:text-red-400 font-black cursor-pointer"
+                          {customWeekTypes.map((cwt) => {
+                            const isPendingConfirm = confirmDeleteTypeId === cwt.id;
+                            return (
+                              <div
+                                key={cwt.id}
+                                onMouseLeave={() => {
+                                  if (isPendingConfirm) setConfirmDeleteTypeId(null);
+                                }}
+                                style={{
+                                  borderColor: `${cwt.color}60`,
+                                  color: cwt.color,
+                                  backgroundColor: `${cwt.color}15`,
+                                }}
+                                className="group inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-lg border transition"
                               >
-                                ✕
-                              </button>
-                            </span>
-                          ))}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateWeekType(wNum, "custom", cwt.label, cwt.color)
+                                  }
+                                  className="cursor-pointer"
+                                >
+                                  {cwt.label}
+                                </button>
+                                {!isPendingConfirm ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteTypeId(cwt.id)}
+                                    title={`Supprimer le type « ${cwt.label} »`}
+                                    aria-label={`Supprimer le type ${cwt.label}`}
+                                    className="opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-red-400 font-black transition-opacity cursor-pointer"
+                                  >
+                                    ✕
+                                  </button>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 ml-1 pl-1.5 border-l border-current/30 text-[9px]">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleRequestDeleteCustomWeekType(cwt, wNum)
+                                      }
+                                      className="text-red-400 hover:underline font-black cursor-pointer"
+                                    >
+                                      Confirmer
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteTypeId(null)}
+                                      className="text-stone-400 hover:text-stone-200 cursor-pointer"
+                                    >
+                                      Annuler
+                                    </button>
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
@@ -823,20 +878,9 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                     >
                       {currentType === "custom" && (
                         <div className="flex-1 min-w-[180px] space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <label className="block text-[9.5px] uppercase font-bold text-stone-400">
-                              Nom du type de semaine personnalisé
-                            </label>
-                            {matchedCustomType && onDeleteCustomWeekType && (
-                              <button
-                                type="button"
-                                onClick={() => onDeleteCustomWeekType(matchedCustomType.id)}
-                                className="text-[9.5px] font-bold text-red-400 hover:underline cursor-pointer"
-                              >
-                                🗑️ Supprimer ce type
-                              </button>
-                            )}
-                          </div>
+                          <label className="block text-[9.5px] uppercase font-bold text-stone-400">
+                            Nom du type de semaine personnalisé
+                          </label>
                           <input
                             type="text"
                             placeholder="Ex: Chocs, Prépa Trail, Transition..."
@@ -851,6 +895,68 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                             }
                             className="w-full bg-stone-950 border border-stone-800 rounded-xl px-3 py-1.5 text-xs text-stone-100 focus:outline-none focus:border-[#CF9A61]"
                           />
+
+                          {customWeekTypes.length > 0 && onDeleteCustomWeekType && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                              {customWeekTypes.map((cwt) => {
+                                const isPendingConfirm = confirmDeleteTypeId === cwt.id;
+                                return (
+                                  <div
+                                    key={cwt.id}
+                                    onMouseLeave={() => {
+                                      if (isPendingConfirm) setConfirmDeleteTypeId(null);
+                                    }}
+                                    style={{
+                                      borderColor: `${cwt.color}60`,
+                                      color: cwt.color,
+                                      backgroundColor: `${cwt.color}15`,
+                                    }}
+                                    className="group inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-lg border transition"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onUpdateWeekType(wNum, "custom", cwt.label, cwt.color)
+                                      }
+                                      className="cursor-pointer"
+                                    >
+                                      {cwt.label}
+                                    </button>
+                                    {!isPendingConfirm ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteTypeId(cwt.id)}
+                                        title={`Supprimer le type « ${cwt.label} »`}
+                                        aria-label={`Supprimer le type ${cwt.label}`}
+                                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 ml-0.5 text-stone-300 hover:text-red-400 font-black transition-opacity cursor-pointer"
+                                      >
+                                        ✕
+                                      </button>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1 ml-1 pl-1.5 border-l border-current/30 text-[9px]">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleRequestDeleteCustomWeekType(cwt, wNum)
+                                          }
+                                          className="text-red-400 hover:underline font-black cursor-pointer"
+                                        >
+                                          Confirmer
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setConfirmDeleteTypeId(null)}
+                                          className="text-stone-400 hover:text-stone-200 cursor-pointer"
+                                        >
+                                          Annuler
+                                        </button>
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
                       )}
 
