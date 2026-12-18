@@ -44,6 +44,9 @@ export type WorkoutType =
   | "sortie_longue"
   | "activation"
   | "course"
+  | "renfo"
+  | "natation"
+  | "velo"
   | string;
 
 // ==========================================
@@ -59,7 +62,14 @@ export type StepType =
   | string;
 
 export type EndCondition = "temps" | "distance" | string;
-export type GoalType = "allure" | "vma_zone" | "hr_zone" | "rpe" | "frequence_cardiaque" | "sensations" | string;
+export type GoalType =
+  | "allure"
+  | "vma_zone"
+  | "hr_zone"
+  | "rpe"
+  | "frequence_cardiaque"
+  | "sensations"
+  | string;
 
 export interface WorkoutStep {
   id: string;
@@ -77,8 +87,8 @@ export interface WorkoutStep {
   targetPace?: string; // Texte libre ou allure simple (ex: "4:15 - 4:25" ou "4:20")
 
   // Nouveaux champs pour stocker la sélection de zone ou de RPE
-  targetZoneId?: string;       // ID de la zone VMA ou FC sélectionnée
-  targetZoneName?: string;     // Nom de la zone (ex: "Zone 3 - Seuil")
+  targetZoneId?: string; // ID de la zone VMA ou FC sélectionnée
+  targetZoneName?: string; // Nom de la zone (ex: "Zone 3 - Seuil")
   targetRpe?: string | number; // Valeur de RPE cible (ex: "7")
 
   reps?: number;

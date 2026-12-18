@@ -56,16 +56,9 @@ interface WorkoutEditorProps {
   onDeleteCustomWorkoutType?: (id: string) => void;
 }
 
-const EXTRA_DEFAULT_WORKOUT_TYPES: { key: string; label: string; color: string }[] = [
-  { key: "renfo", label: "Renfo", color: "#9CA3AF" },
-  { key: "natation", label: "Natation", color: "#1D4ED8" },
-  { key: "velo", label: "Vélo", color: "#8B5CF6" },
-];
-
-const DEFAULT_WORKOUT_TYPE_KEYS = [
-  ...Object.keys(WORKOUT_TYPES_CONFIG).filter((k) => k !== "repos"),
-  ...EXTRA_DEFAULT_WORKOUT_TYPES.map((t) => t.key),
-];
+const DEFAULT_WORKOUT_TYPE_KEYS = Object.keys(WORKOUT_TYPES_CONFIG).filter(
+  (k) => k !== "repos"
+);
 
 const DEFAULT_WORKOUT_TYPE_COLORS: Record<string, string> = {
   recup: "#38BDF8",
@@ -240,14 +233,8 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
       t.label.toLowerCase() === currentTypeKey.toLowerCase()
   );
 
-  const extraDefaultMatch = EXTRA_DEFAULT_WORKOUT_TYPES.find(
-    (t) => t.key === currentTypeKey
-  );
-
   const baseTypeConfig = getWorkoutTypeConfig(
-    matchedCustomWorkoutType || extraDefaultMatch
-      ? "footing"
-      : (currentTypeKey as any)
+    matchedCustomWorkoutType ? "footing" : (currentTypeKey as any)
   );
   const visibleDefaultTypes = DEFAULT_WORKOUT_TYPE_KEYS.filter(
     (key) => !hiddenDefaultTypes.includes(key)
@@ -255,10 +242,15 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
 
   const getDefaultTypeLabel = (key: string) => {
     if (key === "vma") return "Fractionné";
-    const extra = EXTRA_DEFAULT_WORKOUT_TYPES.find((t) => t.key === key);
-    if (extra) return extra.label;
     return WORKOUT_TYPES_CONFIG[key as keyof typeof WORKOUT_TYPES_CONFIG]?.label || key;
   };
+
+  const defaultLabelsLower = new Set(
+    DEFAULT_WORKOUT_TYPE_KEYS.map((k) => getDefaultTypeLabel(k).trim().toLowerCase())
+  );
+  const visibleCustomWorkoutTypes = customWorkoutTypes.filter(
+    (cwt) => !defaultLabelsLower.has(cwt.label.trim().toLowerCase())
+  );
 
   const getDefaultTypeColor = (key: string) =>
     localDefaultTypeColors[key] || DEFAULT_WORKOUT_TYPE_COLORS[key] || "#CF9A61";
@@ -268,8 +260,6 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
 
   const activeTypeLabel = matchedCustomWorkoutType
     ? matchedCustomWorkoutType.label
-    : extraDefaultMatch
-    ? extraDefaultMatch.label
     : currentTypeKey === "vma"
     ? "Fractionné"
     : baseTypeConfig.label;
@@ -337,8 +327,8 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
       );
       if (fallback) {
         onUpdateWorkout(workout.id, "type", fallback);
-      } else if (customWorkoutTypes[0]) {
-        onUpdateWorkout(workout.id, "type", `custom:${customWorkoutTypes[0].id}`);
+      } else if (visibleCustomWorkoutTypes[0]) {
+        onUpdateWorkout(workout.id, "type", `custom:${visibleCustomWorkoutTypes[0].id}`);
       }
     }
   };
@@ -1351,12 +1341,12 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
                     })}
                   </div>
 
-                  {customWorkoutTypes.length > 0 && (
+                  {visibleCustomWorkoutTypes.length > 0 && (
                     <div className="space-y-1 pt-1.5 border-t border-stone-800/80">
                       <span className="text-[9px] font-bold uppercase text-stone-500 px-2 block">
                         Personnalisés
                       </span>
-                      {customWorkoutTypes.map((cwt) => {
+                      {visibleCustomWorkoutTypes.map((cwt) => {
                         const color = getCustomTypeColor(cwt);
                         const confirmKey = `custom:${cwt.id}`;
                         const isPendingConfirm = confirmDeleteTypeKey === confirmKey;

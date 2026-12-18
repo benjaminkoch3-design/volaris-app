@@ -49,6 +49,19 @@ const DEFAULT_WORKOUT_TYPE_COLORS: Record<string, string> = {
   velo: "#8B5CF6",
 };
 
+const normalizeWorkoutTypeKey = (rawType: unknown): string => {
+  const cleaned = String(rawType || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+  if (cleaned === "velo" || cleaned === "cyclisme") return "velo";
+  if (cleaned === "natation" || cleaned === "swim") return "natation";
+  if (cleaned === "renfo" || cleaned === "renforcement" || cleaned === " ppg") return "renfo";
+  return cleaned;
+};
+
 const getRpeColor = (rpe: number): { text: string; bg: string; border: string } => {
   if (rpe <= 3) {
     return {
@@ -153,24 +166,35 @@ export const WorkoutDetail: React.FC<WorkoutDetailProps> = ({
   const [defaultColorOverrides, setDefaultColorOverrides] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    setDefaultColorOverrides(loadDefaultColorOverrides(userRole));
+    const syncOverrides = () => {
+      setDefaultColorOverrides(loadDefaultColorOverrides(userRole));
+    };
+    syncOverrides();
+    window.addEventListener("storage", syncOverrides);
+    return () => window.removeEventListener("storage", syncOverrides);
   }, [userRole]);
+
+  const rawTypeStr = String(workout.type || "");
+  const normalizedTypeKey = normalizeWorkoutTypeKey(rawTypeStr);
 
   const matchedCustomType = customWorkoutTypes.find(
     (t) =>
-      `custom:${t.id}` === workout.type ||
-      t.label.toLowerCase() === String(workout.type || "").toLowerCase()
+      `custom:${t.id}` === rawTypeStr ||
+      normalizeWorkoutTypeKey(t.label) === normalizedTypeKey
   );
-  const typeConfig = WORKOUT_TYPES_CONFIG[workout.type] || WORKOUT_TYPES_CONFIG.footing;
+  const typeConfig =
+    WORKOUT_TYPES_CONFIG[normalizedTypeKey as keyof typeof WORKOUT_TYPES_CONFIG] ||
+    WORKOUT_TYPES_CONFIG.footing;
   const displayTypeLabel = matchedCustomType
     ? matchedCustomType.label
-    : workout.type === "vma"
+    : normalizedTypeKey === "vma"
     ? "Fractionné"
     : typeConfig.label;
   const displayTypeColor = matchedCustomType
     ? matchedCustomType.color || "#CF9A61"
-    : defaultColorOverrides[workout.type] ||
-      DEFAULT_WORKOUT_TYPE_COLORS[workout.type] ||
+    : defaultColorOverrides[normalizedTypeKey] ||
+      defaultColorOverrides[rawTypeStr] ||
+      DEFAULT_WORKOUT_TYPE_COLORS[normalizedTypeKey] ||
       "#CF9A61";
 
   const effectiveVma = resolveEffectiveVma(userRole, vma, workout);
