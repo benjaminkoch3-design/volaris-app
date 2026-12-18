@@ -90,6 +90,21 @@ export const WORKOUT_TYPES_CONFIG: Record<
       "bg-amber-400/30 text-amber-300 border-amber-400/60 font-black",
     borderClass: "border-l-amber-400",
   },
+  renfo: {
+    label: "Renfo",
+    badgeClass: "bg-stone-700/40 text-stone-300 border-stone-500/50 font-semibold",
+    borderClass: "border-l-stone-400",
+  },
+  natation: {
+    label: "Natation",
+    badgeClass: "bg-blue-950/80 text-blue-300 border-blue-700/60 font-semibold",
+    borderClass: "border-l-blue-700",
+  },
+  velo: {
+    label: "Vélo",
+    badgeClass: "bg-violet-500/20 text-violet-300 border-violet-500/40 font-semibold",
+    borderClass: "border-l-violet-500",
+  },
 };
 
 export const WEEK_TYPES_CONFIG: Record<

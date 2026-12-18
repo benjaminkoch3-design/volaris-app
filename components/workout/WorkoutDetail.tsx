@@ -44,6 +44,9 @@ const DEFAULT_WORKOUT_TYPE_COLORS: Record<string, string> = {
   sortie_longue: "#EC4899",
   activation: "#2563EB",
   course: "#FBBF24",
+  renfo: "#9CA3AF",
+  natation: "#1D4ED8",
+  velo: "#8B5CF6",
 };
 
 const getRpeColor = (rpe: number): { text: string; bg: string; border: string } => {
