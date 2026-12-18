@@ -1,6 +1,6 @@
 // src/components/plan/PlanWizard.tsx
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Workout, WeekType, CustomWeekType } from "../../types";
 import { WEEK_TYPES_CONFIG } from "../../constants";
 import { CustomWorkoutType } from "../workout/WorkoutEditor";
@@ -165,10 +165,22 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
   const [newCustomTypeName, setNewCustomTypeName] = useState<string>("");
   const [newCustomTypeColor, setNewCustomTypeColor] = useState<string>("#CF9A61");
   const [confirmDeleteTypeId, setConfirmDeleteTypeId] = useState<string | null>(null);
-  const [manageTypesForWeek, setManageTypesForWeek] = useState<number | null>(null);
+  const [openTypeMenuWeek, setOpenTypeMenuWeek] = useState<number | null>(null);
   const [localHiddenDefaults, setLocalHiddenDefaults] = useState<WeekType[]>([]);
 
   const hiddenDefaults = hiddenDefaultWeekTypes ?? localHiddenDefaults;
+
+  useEffect(() => {
+    if (openTypeMenuWeek === null) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpenTypeMenuWeek(null);
+        setConfirmDeleteTypeId(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [openTypeMenuWeek]);
 
   const handleDragStart = (e: React.DragEvent, workoutId: string) => {
     e.dataTransfer.setData("text/plain", workoutId);
@@ -224,6 +236,7 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
     setNewCustomTypeName("");
     setNewCustomTypeColor("#CF9A61");
     setCreatingTypeForWeek(null);
+    setOpenTypeMenuWeek(null);
   };
 
   const handleRequestDeleteCustomWeekType = (cwt: CustomWeekType, wNum: number) => {
@@ -676,23 +689,11 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
               const badgeStyle = getWeekTypeBadgeStyle(wTypeObj);
               const activeColor = getWeekTypeColor(wTypeObj);
               const isCreatingType = creatingTypeForWeek === wNum;
-
-              const matchedCustomType = customWeekTypes.find(
-                (c) =>
-                  currentType === "custom" &&
-                  wTypeObj?.customLabel &&
-                  c.label.toLowerCase() === wTypeObj.customLabel.toLowerCase()
-              );
-
-              const selectValue = matchedCustomType
-                ? `custom_saved:${matchedCustomType.id}`
-                : currentType;
+              const isMenuOpen = openTypeMenuWeek === wNum;
 
               const visibleDefaultTypes = DEFAULT_WEEK_TYPE_KEYS.filter(
                 (key) => !hiddenDefaults.includes(key)
               );
-              const totalManageableTypes =
-                visibleDefaultTypes.length + customWeekTypes.length;
 
               const weekWorkouts = draftWorkouts.filter(
                 (w) => w.weekNumber === wNum
@@ -706,11 +707,11 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
               return (
                 <div
                   key={wNum}
-                  className="rounded-3xl border border-stone-800/80 bg-stone-950/80 overflow-hidden shadow-lg"
+                  className="rounded-3xl border border-stone-800/80 bg-stone-950/80 overflow-visible shadow-lg"
                 >
                   <div
                     onClick={() => toggleCreationWeekAccordion(wNum)}
-                    className="p-4 flex items-center justify-between text-left cursor-pointer hover:bg-stone-900/60 transition gap-2"
+                    className="p-4 flex items-center justify-between text-left cursor-pointer hover:bg-stone-900/60 transition gap-2 rounded-t-3xl"
                   >
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -742,136 +743,36 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                       className="flex items-center gap-2 flex-wrap justify-end"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <select
-                        value={selectValue}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          if (val === "__create_custom__") {
-                            setCreatingTypeForWeek(wNum);
-                            setNewCustomTypeName("");
-                            setNewCustomTypeColor("#CF9A61");
-                            return;
-                          }
-                          if (val.startsWith("custom_saved:")) {
-                            const cwtId = val.replace("custom_saved:", "");
-                            const found = customWeekTypes.find(
-                              (c) => c.id === cwtId
-                            );
-                            if (found) {
-                              onUpdateWeekType(
-                                wNum,
-                                "custom",
-                                found.label,
-                                found.color
-                              );
-                            }
-                            return;
-                          }
-                          const nextType = val as WeekType;
-                          const nextDefaultColor =
-                            WEEK_TYPES_CONFIG[nextType]?.defaultColor ||
-                            activeColor;
-                          onUpdateWeekType(
-                            wNum,
-                            nextType,
-                            nextType === "custom"
-                              ? wTypeObj?.customLabel
-                              : undefined,
-                            nextDefaultColor
-                          );
-                        }}
-                        style={{
-                          backgroundColor: badgeStyle.backgroundColor,
-                          color: badgeStyle.color,
-                          borderColor: badgeStyle.borderColor,
-                        }}
-                        className="px-2 py-1 text-[10px] font-bold rounded-lg border focus:outline-none cursor-pointer"
-                      >
-                        {visibleDefaultTypes.map((key) => {
-                          const cfg = WEEK_TYPES_CONFIG[key];
-                          return (
-                            <option
-                              key={key}
-                              value={key}
-                              style={{ color: cfg?.defaultColor }}
-                              className="bg-stone-900"
-                            >
-                              {cfg?.label || key}
-                            </option>
-                          );
-                        })}
-                        {currentType !== "custom" &&
-                          hiddenDefaults.includes(currentType) && (
-                            <option
-                              value={currentType}
-                              className="bg-stone-900 text-stone-100"
-                            >
-                              {WEEK_TYPES_CONFIG[currentType]?.label ||
-                                currentType}{" "}
-                              (masqué)
-                            </option>
-                          )}
-                        {customWeekTypes.map((cwt) => (
-                          <option
-                            key={cwt.id}
-                            value={`custom_saved:${cwt.id}`}
-                            className="bg-stone-900 text-stone-100"
-                          >
-                            {cwt.label}
-                          </option>
-                        ))}
-                        {onAddCustomWeekType && (
-                          <option
-                            value="__create_custom__"
-                            className="bg-stone-900 text-[#CF9A61] font-bold"
-                          >
-                            + Créer un type...
-                          </option>
-                        )}
-                      </select>
-
-                      <label
-                        title="Personnaliser la couleur de la semaine"
-                        aria-label="Personnaliser la couleur de la semaine"
-                        className="relative flex items-center justify-center p-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-800 transition cursor-pointer"
-                      >
-                        <span
-                          style={{ backgroundColor: activeColor }}
-                          className="w-3.5 h-3.5 rounded-full border border-white/30 inline-block pointer-events-none"
-                        />
-                        <input
-                          type="color"
-                          value={activeColor}
-                          onChange={(e) =>
-                            onUpdateWeekType(
-                              wNum,
-                              currentType,
-                              wTypeObj?.customLabel,
-                              e.target.value
-                            )
-                          }
-                          className="sr-only"
-                        />
-                      </label>
-
+                      {/* Bouton unique fusionné : libellé + couleur + flèche + menu complet */}
                       <div className="relative">
                         <button
                           type="button"
-                          onClick={() =>
-                            setManageTypesForWeek(
-                              manageTypesForWeek === wNum ? null : wNum
-                            )
-                          }
-                          title="Gérer ou supprimer les types de semaine"
-                          className="px-2 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-800 text-[10px] font-bold text-stone-300 transition cursor-pointer"
+                          onClick={() => {
+                            setOpenTypeMenuWeek(isMenuOpen ? null : wNum);
+                            setConfirmDeleteTypeId(null);
+                          }}
+                          style={{
+                            backgroundColor: badgeStyle.backgroundColor,
+                            color: badgeStyle.color,
+                            borderColor: badgeStyle.borderColor,
+                          }}
+                          aria-expanded={isMenuOpen}
+                          className="inline-flex items-center gap-2 px-3 py-1.5 text-[11px] font-bold rounded-xl border transition cursor-pointer"
                         >
-                          Types ({totalManageableTypes})
+                          <span
+                            style={{ backgroundColor: activeColor }}
+                            className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/25"
+                          />
+                          <span>{wLabel}</span>
+                          <span className="text-[10px] opacity-80">
+                            {isMenuOpen ? "▴" : "▾"}
+                          </span>
                         </button>
 
-                        {manageTypesForWeek === wNum && (
-                          <div className="absolute right-0 mt-1.5 w-64 bg-stone-950 border border-stone-700 rounded-2xl p-2.5 shadow-2xl z-30 space-y-2 max-h-80 overflow-y-auto">
-                            <div className="flex items-center justify-between pb-1 border-b border-stone-800">
-                              <span className="text-[9px] font-black uppercase text-stone-400">
+                        {isMenuOpen && (
+                          <div className="absolute right-0 mt-1.5 w-72 bg-stone-950 border border-stone-700 rounded-2xl p-3 shadow-2xl z-40 space-y-2.5 max-h-96 overflow-y-auto">
+                            <div className="flex items-center justify-between pb-1.5 border-b border-stone-800">
+                              <span className="text-[10px] font-black uppercase tracking-wider text-stone-300">
                                 Types de semaine
                               </span>
                               <div className="flex items-center gap-2">
@@ -879,23 +780,57 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                   <button
                                     type="button"
                                     onClick={handleResetDefaultWeekTypes}
-                                    className="text-[9px] font-bold text-[#CF9A61] hover:underline cursor-pointer"
+                                    className="text-[9.5px] font-bold text-[#CF9A61] hover:underline cursor-pointer"
                                   >
                                     Restaurer défaut
                                   </button>
                                 )}
                                 <button
                                   type="button"
-                                  onClick={() => setManageTypesForWeek(null)}
-                                  className="text-[10px] text-stone-500 hover:text-stone-200 cursor-pointer"
+                                  onClick={() => {
+                                    setOpenTypeMenuWeek(null);
+                                    setConfirmDeleteTypeId(null);
+                                  }}
+                                  className="text-xs text-stone-400 hover:text-stone-100 cursor-pointer"
+                                  title="Fermer"
                                 >
                                   ✕
                                 </button>
                               </div>
                             </div>
 
+                            {/* Action Couleur directe (ouvre le sélecteur natif) */}
+                            <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl bg-stone-900/70 border border-stone-800">
+                              <label className="flex items-center justify-between w-full text-[11px] font-bold text-stone-200 cursor-pointer">
+                                <span className="flex items-center gap-2">
+                                  <span
+                                    style={{ backgroundColor: activeColor }}
+                                    className="w-3 h-3 rounded-full border border-white/30"
+                                  />
+                                  <span>Couleur de la semaine</span>
+                                </span>
+                                <span className="text-[10px] font-mono text-stone-400">
+                                  {activeColor.toUpperCase()}
+                                </span>
+                                <input
+                                  type="color"
+                                  value={activeColor}
+                                  onChange={(e) =>
+                                    onUpdateWeekType(
+                                      wNum,
+                                      currentType,
+                                      wTypeObj?.customLabel,
+                                      e.target.value
+                                    )
+                                  }
+                                  className="sr-only"
+                                />
+                              </label>
+                            </div>
+
+                            {/* Types par défaut */}
                             <div className="space-y-1">
-                              <span className="text-[8.5px] font-bold uppercase text-stone-500 px-2">
+                              <span className="text-[9px] font-bold uppercase text-stone-500 px-2 block">
                                 Par défaut
                               </span>
                               {visibleDefaultTypes.map((key) => {
@@ -903,6 +838,9 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                 const confirmKey = `default:${key}`;
                                 const isPendingConfirm =
                                   confirmDeleteTypeId === confirmKey;
+                                const isSelected =
+                                  currentType === key && !wTypeObj?.customLabel;
+
                                 return (
                                   <div
                                     key={key}
@@ -910,7 +848,11 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                       if (isPendingConfirm)
                                         setConfirmDeleteTypeId(null);
                                     }}
-                                    className="group flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl hover:bg-stone-900 text-xs"
+                                    className={`group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs transition ${
+                                      isSelected
+                                        ? "bg-stone-900 ring-1 ring-[#CF9A61]/50"
+                                        : "hover:bg-stone-900"
+                                    }`}
                                   >
                                     <button
                                       type="button"
@@ -921,7 +863,7 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                           undefined,
                                           cfg?.defaultColor
                                         );
-                                        setManageTypesForWeek(null);
+                                        setOpenTypeMenuWeek(null);
                                       }}
                                       className="flex items-center gap-2 truncate cursor-pointer text-left flex-1"
                                     >
@@ -949,7 +891,7 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                         ✕
                                       </button>
                                     ) : (
-                                      <div className="flex items-center gap-1 text-[9px] shrink-0">
+                                      <div className="flex items-center gap-1 text-[9.5px] shrink-0">
                                         <button
                                           type="button"
                                           onClick={() =>
@@ -978,14 +920,20 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                               })}
                             </div>
 
+                            {/* Types personnalisés */}
                             {customWeekTypes.length > 0 && onDeleteCustomWeekType && (
-                              <div className="space-y-1 pt-1 border-t border-stone-800/80">
-                                <span className="text-[8.5px] font-bold uppercase text-stone-500 px-2">
+                              <div className="space-y-1 pt-1.5 border-t border-stone-800/80">
+                                <span className="text-[9px] font-bold uppercase text-stone-500 px-2 block">
                                   Personnalisés
                                 </span>
                                 {customWeekTypes.map((cwt) => {
                                   const isPendingConfirm =
                                     confirmDeleteTypeId === cwt.id;
+                                  const isSelected =
+                                    currentType === "custom" &&
+                                    wTypeObj?.customLabel?.toLowerCase() ===
+                                      cwt.label.toLowerCase();
+
                                   return (
                                     <div
                                       key={cwt.id}
@@ -993,7 +941,11 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                         if (isPendingConfirm)
                                           setConfirmDeleteTypeId(null);
                                       }}
-                                      className="group flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl hover:bg-stone-900 text-xs"
+                                      className={`group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs transition ${
+                                        isSelected
+                                          ? "bg-stone-900 ring-1 ring-[#CF9A61]/50"
+                                          : "hover:bg-stone-900"
+                                      }`}
                                     >
                                       <button
                                         type="button"
@@ -1004,7 +956,7 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                             cwt.label,
                                             cwt.color
                                           );
-                                          setManageTypesForWeek(null);
+                                          setOpenTypeMenuWeek(null);
                                         }}
                                         className="flex items-center gap-2 truncate cursor-pointer text-left flex-1"
                                       >
@@ -1032,7 +984,7 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                           ✕
                                         </button>
                                       ) : (
-                                        <div className="flex items-center gap-1 text-[9px] shrink-0">
+                                        <div className="flex items-center gap-1 text-[9.5px] shrink-0">
                                           <button
                                             type="button"
                                             onClick={() =>
@@ -1059,6 +1011,24 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                     </div>
                                   );
                                 })}
+                              </div>
+                            )}
+
+                            {/* Création d'un nouveau type */}
+                            {onAddCustomWeekType && (
+                              <div className="pt-1.5 border-t border-stone-800/80">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setCreatingTypeForWeek(wNum);
+                                    setNewCustomTypeName("");
+                                    setNewCustomTypeColor("#CF9A61");
+                                    setOpenTypeMenuWeek(null);
+                                  }}
+                                  className="w-full text-left px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-[#CF9A61] hover:bg-[#CF9A61]/10 transition cursor-pointer"
+                                >
+                                  + Créer un type...
+                                </button>
                               </div>
                             )}
                           </div>
@@ -1117,85 +1087,6 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                           Annuler
                         </button>
                       </div>
-
-                      {customWeekTypes.length > 0 && onDeleteCustomWeekType && (
-                        <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-stone-800/60">
-                          <span className="text-[9.5px] font-bold uppercase text-stone-400 mr-1">
-                            Types enregistrés :
-                          </span>
-                          {customWeekTypes.map((cwt) => {
-                            const isPendingConfirm =
-                              confirmDeleteTypeId === cwt.id;
-                            return (
-                              <div
-                                key={cwt.id}
-                                onMouseLeave={() => {
-                                  if (isPendingConfirm)
-                                    setConfirmDeleteTypeId(null);
-                                }}
-                                style={{
-                                  borderColor: `${cwt.color}60`,
-                                  color: cwt.color,
-                                  backgroundColor: `${cwt.color}15`,
-                                }}
-                                className="group inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-lg border transition"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onUpdateWeekType(
-                                      wNum,
-                                      "custom",
-                                      cwt.label,
-                                      cwt.color
-                                    )
-                                  }
-                                  className="cursor-pointer"
-                                >
-                                  {cwt.label}
-                                </button>
-                                {!isPendingConfirm ? (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setConfirmDeleteTypeId(cwt.id)
-                                    }
-                                    title={`Supprimer le type « ${cwt.label} »`}
-                                    aria-label={`Supprimer le type ${cwt.label}`}
-                                    className="opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-red-400 font-black transition-opacity cursor-pointer"
-                                  >
-                                    ✕
-                                  </button>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 ml-1 pl-1.5 border-l border-current/30 text-[9px]">
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleRequestDeleteCustomWeekType(
-                                          cwt,
-                                          wNum
-                                        )
-                                      }
-                                      className="text-red-400 hover:underline font-black cursor-pointer"
-                                    >
-                                      Confirmer
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setConfirmDeleteTypeId(null)
-                                      }
-                                      className="text-stone-400 hover:text-stone-200 cursor-pointer"
-                                    >
-                                      Annuler
-                                    </button>
-                                  </span>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
                     </div>
                   )}
 
@@ -1228,7 +1119,7 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                   )}
 
                   {isOpen && (
-                    <div className="p-4 pt-2 space-y-4 border-t border-stone-800/60 bg-stone-900/40">
+                    <div className="p-4 pt-2 space-y-4 border-t border-stone-800/60 bg-stone-900/40 rounded-b-3xl">
                       {getRotatedDaysOrder(newPlanForm.startDate, wNum).map(
                         ({ dayName, originalIndex: dIdx }) => {
                           const targetKey = `w${wNum}_d${dIdx}`;
