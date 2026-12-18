@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { Workout, WorkoutStep, LibraryWorkout, LibraryCategory, UserRole } from "../../types";
-import { WORKOUT_TYPES_CONFIG, WEEK_COLOR_PALETTE } from "../../constants";
+import { WORKOUT_TYPES_CONFIG } from "../../constants";
 import {
   calculateStepMetrics,
   getWorkoutTypeConfig,
@@ -56,9 +56,16 @@ interface WorkoutEditorProps {
   onDeleteCustomWorkoutType?: (id: string) => void;
 }
 
-const DEFAULT_WORKOUT_TYPE_KEYS = Object.keys(WORKOUT_TYPES_CONFIG).filter(
-  (k) => k !== "repos"
-);
+const EXTRA_DEFAULT_WORKOUT_TYPES: { key: string; label: string; color: string }[] = [
+  { key: "renfo", label: "Renfo", color: "#9CA3AF" },
+  { key: "natation", label: "Natation", color: "#1D4ED8" },
+  { key: "velo", label: "Vélo", color: "#8B5CF6" },
+];
+
+const DEFAULT_WORKOUT_TYPE_KEYS = [
+  ...Object.keys(WORKOUT_TYPES_CONFIG).filter((k) => k !== "repos"),
+  ...EXTRA_DEFAULT_WORKOUT_TYPES.map((t) => t.key),
+];
 
 const DEFAULT_WORKOUT_TYPE_COLORS: Record<string, string> = {
   recup: "#38BDF8",
@@ -71,6 +78,9 @@ const DEFAULT_WORKOUT_TYPE_COLORS: Record<string, string> = {
   sortie_longue: "#EC4899",
   activation: "#2563EB",
   course: "#FBBF24",
+  renfo: "#9CA3AF",
+  natation: "#1D4ED8",
+  velo: "#8B5CF6",
 };
 
 const getRpeColor = (rpe: number) => {
@@ -230,12 +240,25 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
       t.label.toLowerCase() === currentTypeKey.toLowerCase()
   );
 
+  const extraDefaultMatch = EXTRA_DEFAULT_WORKOUT_TYPES.find(
+    (t) => t.key === currentTypeKey
+  );
+
   const baseTypeConfig = getWorkoutTypeConfig(
-    matchedCustomWorkoutType ? "footing" : (currentTypeKey as any)
+    matchedCustomWorkoutType || extraDefaultMatch
+      ? "footing"
+      : (currentTypeKey as any)
   );
   const visibleDefaultTypes = DEFAULT_WORKOUT_TYPE_KEYS.filter(
     (key) => !hiddenDefaultTypes.includes(key)
   );
+
+  const getDefaultTypeLabel = (key: string) => {
+    if (key === "vma") return "Fractionné";
+    const extra = EXTRA_DEFAULT_WORKOUT_TYPES.find((t) => t.key === key);
+    if (extra) return extra.label;
+    return WORKOUT_TYPES_CONFIG[key as keyof typeof WORKOUT_TYPES_CONFIG]?.label || key;
+  };
 
   const getDefaultTypeColor = (key: string) =>
     localDefaultTypeColors[key] || DEFAULT_WORKOUT_TYPE_COLORS[key] || "#CF9A61";
@@ -245,6 +268,8 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
 
   const activeTypeLabel = matchedCustomWorkoutType
     ? matchedCustomWorkoutType.label
+    : extraDefaultMatch
+    ? extraDefaultMatch.label
     : currentTypeKey === "vma"
     ? "Fractionné"
     : baseTypeConfig.label;
@@ -1239,8 +1264,7 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
                       Par défaut
                     </span>
                     {visibleDefaultTypes.map((key) => {
-                      const cfg = WORKOUT_TYPES_CONFIG[key as keyof typeof WORKOUT_TYPES_CONFIG];
-                      const label = key === "vma" ? "Fractionné" : cfg?.label || key;
+                      const label = getDefaultTypeLabel(key);
                       const color = getDefaultTypeColor(key);
                       const confirmKey = `default:${key}`;
                       const isPendingConfirm = confirmDeleteTypeKey === confirmKey;
@@ -1252,7 +1276,7 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
                           onMouseLeave={() => {
                             if (isPendingConfirm) setConfirmDeleteTypeKey(null);
                           }}
-                          className={`group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs transition ${
+                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs transition ${
                             isSelected
                               ? "bg-stone-900 ring-1 ring-[#CF9A61]/50"
                               : "hover:bg-stone-900"
@@ -1272,14 +1296,14 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
                           </button>
 
                           {!isPendingConfirm ? (
-                            <div className="flex items-center gap-1.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                            <div className="flex items-center gap-2 shrink-0">
                               <label
                                 title={`Changer la couleur de « ${label} »`}
                                 className="relative flex items-center justify-center cursor-pointer"
                               >
                                 <span
                                   style={{ backgroundColor: color }}
-                                  className="w-3 h-3 rounded-full border border-white/30 inline-block"
+                                  className="w-3.5 h-3.5 rounded-full border border-white/30 inline-block"
                                 />
                                 <input
                                   type="color"
@@ -1305,7 +1329,7 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
                               </button>
                             </div>
                           ) : (
-                            <div className="flex items-center gap-1 text-[9.5px] shrink-0">
+                            <div className="flex items-center gap-1.5 text-[9.5px] shrink-0">
                               <button
                                 type="button"
                                 onClick={() => handleHideDefaultWorkoutType(key)}
@@ -1344,7 +1368,7 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
                             onMouseLeave={() => {
                               if (isPendingConfirm) setConfirmDeleteTypeKey(null);
                             }}
-                            className={`group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs transition ${
+                            className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs transition ${
                               isSelected
                                 ? "bg-stone-900 ring-1 ring-[#CF9A61]/50"
                                 : "hover:bg-stone-900"
@@ -1364,14 +1388,14 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
                             </button>
 
                             {!isPendingConfirm ? (
-                              <div className="flex items-center gap-1.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                              <div className="flex items-center gap-2 shrink-0">
                                 <label
                                   title={`Changer la couleur de « ${cwt.label} »`}
                                   className="relative flex items-center justify-center cursor-pointer"
                                 >
                                   <span
                                     style={{ backgroundColor: color }}
-                                    className="w-3 h-3 rounded-full border border-white/30 inline-block"
+                                    className="w-3.5 h-3.5 rounded-full border border-white/30 inline-block"
                                   />
                                   <input
                                     type="color"
@@ -1401,7 +1425,7 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
                                 )}
                               </div>
                             ) : (
-                              <div className="flex items-center gap-1 text-[9.5px] shrink-0">
+                              <div className="flex items-center gap-1.5 text-[9.5px] shrink-0">
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteCustomType(cwt.id)}
@@ -1442,8 +1466,8 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
               )}
 
               {isCreatingWorkoutType && (
-                <div className="p-2.5 rounded-xl bg-stone-950 border border-stone-800 space-y-2 mt-1.5">
-                  <div className="flex items-center gap-1.5">
+                <div className="p-2.5 rounded-xl bg-stone-950 border border-stone-800 mt-1.5">
+                  <div className="flex items-center gap-2">
                     <input
                       type="text"
                       placeholder="Nom du type (ex: Tempo, Prépa...)"
@@ -1457,13 +1481,21 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
                       }}
                       className="flex-1 min-w-0 bg-stone-900 border border-stone-700 rounded-lg px-2.5 py-1.5 text-[11px] text-stone-100 focus:outline-none focus:border-[#CF9A61]"
                     />
-                    <input
-                      type="color"
-                      value={newWorkoutTypeColor}
-                      onChange={(e) => setNewWorkoutTypeColor(e.target.value)}
+                    <label
                       title="Choisir la couleur du type de séance"
-                      className="w-7 h-7 rounded-lg bg-stone-900 border border-stone-700 cursor-pointer p-0.5 shrink-0"
-                    />
+                      className="relative flex items-center justify-center cursor-pointer shrink-0"
+                    >
+                      <span
+                        style={{ backgroundColor: newWorkoutTypeColor }}
+                        className="w-5 h-5 rounded-full border border-white/30 inline-block"
+                      />
+                      <input
+                        type="color"
+                        value={newWorkoutTypeColor}
+                        onChange={(e) => setNewWorkoutTypeColor(e.target.value)}
+                        className="sr-only"
+                      />
+                    </label>
                     <button
                       type="button"
                       onClick={handleCreateCustomWorkoutType}
@@ -1471,23 +1503,6 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
                     >
                       OK
                     </button>
-                  </div>
-
-                  <div className="flex items-center gap-1 flex-wrap">
-                    {WEEK_COLOR_PALETTE.slice(0, 8).map((swatch) => (
-                      <button
-                        key={swatch.hex}
-                        type="button"
-                        onClick={() => setNewWorkoutTypeColor(swatch.hex)}
-                        style={{ backgroundColor: swatch.hex }}
-                        title={swatch.label}
-                        className={`w-4 h-4 rounded-md cursor-pointer transition ${
-                          newWorkoutTypeColor.toLowerCase() === swatch.hex.toLowerCase()
-                            ? "ring-2 ring-white scale-110"
-                            : "opacity-80 hover:opacity-100"
-                        }`}
-                      />
-                    ))}
                   </div>
                 </div>
               )}

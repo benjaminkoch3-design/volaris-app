@@ -860,7 +860,7 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                       if (isPendingConfirm)
                                         setConfirmDeleteTypeId(null);
                                     }}
-                                    className={`group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs transition ${
+                                    className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs transition ${
                                       isSelected
                                         ? "bg-stone-900 ring-1 ring-[#CF9A61]/50"
                                         : "hover:bg-stone-900"
@@ -888,14 +888,14 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                     </button>
 
                                     {!isPendingConfirm ? (
-                                      <div className="flex items-center gap-1.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                                      <div className="flex items-center gap-2 shrink-0">
                                         <label
                                           title={`Changer la couleur de « ${cfg?.label || key} »`}
                                           className="relative flex items-center justify-center cursor-pointer"
                                         >
                                           <span
                                             style={{ backgroundColor: color }}
-                                            className="w-3 h-3 rounded-full border border-white/30 inline-block"
+                                            className="w-3.5 h-3.5 rounded-full border border-white/30 inline-block"
                                           />
                                           <input
                                             type="color"
@@ -922,7 +922,7 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                         </button>
                                       </div>
                                     ) : (
-                                      <div className="flex items-center gap-1 text-[9.5px] shrink-0">
+                                      <div className="flex items-center gap-1.5 text-[9.5px] shrink-0">
                                         <button
                                           type="button"
                                           onClick={() =>
@@ -974,7 +974,7 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                         if (isPendingConfirm)
                                           setConfirmDeleteTypeId(null);
                                       }}
-                                      className={`group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs transition ${
+                                      className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs transition ${
                                         isSelected
                                           ? "bg-stone-900 ring-1 ring-[#CF9A61]/50"
                                           : "hover:bg-stone-900"
@@ -1002,14 +1002,14 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                       </button>
 
                                       {!isPendingConfirm ? (
-                                        <div className="flex items-center gap-1.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                                        <div className="flex items-center gap-2 shrink-0">
                                           <label
                                             title={`Changer la couleur de « ${cwt.label} »`}
                                             className="relative flex items-center justify-center cursor-pointer"
                                           >
                                             <span
                                               style={{ backgroundColor: color }}
-                                              className="w-3 h-3 rounded-full border border-white/30 inline-block"
+                                              className="w-3.5 h-3.5 rounded-full border border-white/30 inline-block"
                                             />
                                             <input
                                               type="color"
@@ -1036,7 +1036,7 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                           </button>
                                         </div>
                                       ) : (
-                                        <div className="flex items-center gap-1 text-[9.5px] shrink-0">
+                                        <div className="flex items-center gap-1.5 text-[9.5px] shrink-0">
                                           <button
                                             type="button"
                                             onClick={() =>
