@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Workout, WeekType, CustomWeekType } from "../../types";
 import { WEEK_TYPES_CONFIG, WEEK_COLOR_PALETTE } from "../../constants";
+import { CustomWorkoutType } from "../workout/WorkoutEditor";
 import {
   calculateWeeks,
   safeFormatDateFr,
@@ -70,6 +71,7 @@ interface PlanWizardProps {
   customWeekTypes?: CustomWeekType[];
   onAddCustomWeekType?: (label: string, color: string) => void;
   onDeleteCustomWeekType?: (id: string) => void;
+  customWorkoutTypes?: CustomWorkoutType[];
 }
 
 const getRpeGradientColor = (rpeStr?: string) => {
@@ -126,6 +128,7 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
   customWeekTypes = [],
   onAddCustomWeekType,
   onDeleteCustomWeekType,
+  customWorkoutTypes = [],
 }) => {
   const totalWeeks = calculateWeeks(newPlanForm.startDate, newPlanForm.eventDate);
 
@@ -988,6 +991,16 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                             <div className="space-y-2">
                               {dayWorkouts.map((workout, wIdx) => {
                                 const typeConfig = getWorkoutTypeConfig(workout.type);
+                                const matchedWorkoutType = customWorkoutTypes.find(
+                                  (t) =>
+                                    `custom:${t.id}` === workout.type ||
+                                    t.label.toLowerCase() === String(workout.type || "").toLowerCase()
+                                );
+                                const customWorkoutColor = matchedWorkoutType?.color;
+                                const displayWorkoutTypeLabel = matchedWorkoutType
+                                  ? matchedWorkoutType.label
+                                  : typeConfig.label;
+
                                 const rpeColor = getRpeGradientColor(workout.rpe);
                                 const isBeingDragged = draggedWorkoutId === workout.id;
 
@@ -1024,16 +1037,34 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                     key={workout.id}
                                     draggable
                                     onDragStart={(e) => handleDragStart(e, workout.id)}
-                                    className={`p-3 rounded-2xl border border-l-4 ${typeConfig.borderClass} bg-stone-950/80 border-stone-800 space-y-2 cursor-grab active:cursor-grabbing transition ${
+                                    style={
+                                      customWorkoutColor
+                                        ? { borderLeftColor: customWorkoutColor }
+                                        : undefined
+                                    }
+                                    className={`p-3 rounded-2xl border border-l-4 ${
+                                      customWorkoutColor ? "" : typeConfig.borderClass
+                                    } bg-stone-950/80 border-stone-800 space-y-2 cursor-grab active:cursor-grabbing transition ${
                                       isBeingDragged ? "opacity-30 border-dashed" : ""
                                     }`}
                                   >
                                     <div className="flex justify-between items-center">
                                       <div className="flex items-center gap-2">
                                         <span
-                                          className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-md border ${typeConfig.badgeClass}`}
+                                          style={
+                                            customWorkoutColor
+                                              ? {
+                                                  color: customWorkoutColor,
+                                                  borderColor: `${customWorkoutColor}80`,
+                                                  backgroundColor: `${customWorkoutColor}15`,
+                                                }
+                                              : undefined
+                                          }
+                                          className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-md border ${
+                                            customWorkoutColor ? "" : typeConfig.badgeClass
+                                          }`}
                                         >
-                                          {typeConfig.label}
+                                          {displayWorkoutTypeLabel}
                                         </span>
                                         {dayWorkouts.length > 1 && (
                                           <span className="text-[9px] font-bold text-[#CF9A61] bg-stone-900 px-2 py-0.5 rounded border border-[#CF9A61]/30">

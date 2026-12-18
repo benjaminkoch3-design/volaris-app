@@ -4161,6 +4161,7 @@ export default function Home() {
                     customWeekTypes={customWeekTypes}
                     onAddCustomWeekType={handleAddCustomWeekType}
                     onDeleteCustomWeekType={handleDeleteCustomWeekType}
+                    customWorkoutTypes={customWorkoutTypes}
                   />
                 )}
 
