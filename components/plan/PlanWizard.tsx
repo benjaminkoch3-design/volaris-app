@@ -83,6 +83,7 @@ interface PlanWizardProps {
   onSavePlanInfoOnly?: () => Promise<void> | void;
   customWeekTypes?: CustomWeekType[];
   onAddCustomWeekType?: (label: string, color: string) => void;
+  onUpdateCustomWeekTypeColor?: (id: string, color: string) => void;
   onDeleteCustomWeekType?: (id: string) => void;
   hiddenDefaultWeekTypes?: WeekType[];
   onToggleDefaultWeekType?: (weekType: WeekType) => void;
@@ -148,6 +149,7 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
   onSavePlanInfoOnly,
   customWeekTypes = [],
   onAddCustomWeekType,
+  onUpdateCustomWeekTypeColor,
   onDeleteCustomWeekType,
   hiddenDefaultWeekTypes,
   onToggleDefaultWeekType,
@@ -167,6 +169,12 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
   const [confirmDeleteTypeId, setConfirmDeleteTypeId] = useState<string | null>(null);
   const [openTypeMenuWeek, setOpenTypeMenuWeek] = useState<number | null>(null);
   const [localHiddenDefaults, setLocalHiddenDefaults] = useState<WeekType[]>([]);
+  const [localDefaultColors, setLocalDefaultColors] = useState<
+    Partial<Record<WeekType, string>>
+  >({});
+  const [localCustomColors, setLocalCustomColors] = useState<Record<string, string>>(
+    {}
+  );
 
   const hiddenDefaults = hiddenDefaultWeekTypes ?? localHiddenDefaults;
 
@@ -257,7 +265,7 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
         wNum,
         "charge",
         undefined,
-        WEEK_TYPES_CONFIG.charge.defaultColor
+        localDefaultColors.charge || WEEK_TYPES_CONFIG.charge.defaultColor
       );
     }
   };
@@ -287,11 +295,13 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
           wNum,
           fallbackDefault,
           undefined,
-          WEEK_TYPES_CONFIG[fallbackDefault]?.defaultColor
+          localDefaultColors[fallbackDefault] ||
+            WEEK_TYPES_CONFIG[fallbackDefault]?.defaultColor
         );
       } else if (customWeekTypes.length > 0) {
         const firstCustom = customWeekTypes[0];
-        onUpdateWeekType(wNum, "custom", firstCustom.label, firstCustom.color);
+        const color = localCustomColors[firstCustom.id] || firstCustom.color;
+        onUpdateWeekType(wNum, "custom", firstCustom.label, color);
       }
     }
   };
@@ -303,6 +313,39 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
       setLocalHiddenDefaults([]);
     }
     setConfirmDeleteTypeId(null);
+  };
+
+  const handleChangeDefaultTypeColor = (
+    weekTypeKey: WeekType,
+    color: string,
+    wNum: number
+  ) => {
+    setLocalDefaultColors((prev) => ({ ...prev, [weekTypeKey]: color }));
+    const wTypeObj = draftWeekTypes[wNum];
+    if (
+      (wTypeObj?.type || "charge") === weekTypeKey &&
+      !wTypeObj?.customLabel
+    ) {
+      onUpdateWeekType(wNum, weekTypeKey, undefined, color);
+    }
+  };
+
+  const handleChangeCustomTypeColor = (
+    cwt: CustomWeekType,
+    color: string,
+    wNum: number
+  ) => {
+    setLocalCustomColors((prev) => ({ ...prev, [cwt.id]: color }));
+    if (onUpdateCustomWeekTypeColor) {
+      onUpdateCustomWeekTypeColor(cwt.id, color);
+    }
+    const wTypeObj = draftWeekTypes[wNum];
+    if (
+      wTypeObj?.type === "custom" &&
+      wTypeObj?.customLabel?.toLowerCase() === cwt.label.toLowerCase()
+    ) {
+      onUpdateWeekType(wNum, "custom", cwt.label, color);
+    }
   };
 
   return (
@@ -743,7 +786,7 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                       className="flex items-center gap-2 flex-wrap justify-end"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      {/* Bouton unique fusionné : libellé + couleur + flèche + menu complet */}
+                      {/* Bouton unique fusionné : libellé + flèche + menu complet */}
                       <div className="relative">
                         <button
                           type="button"
@@ -759,10 +802,6 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                           aria-expanded={isMenuOpen}
                           className="inline-flex items-center gap-2 px-3 py-1.5 text-[11px] font-bold rounded-xl border transition cursor-pointer"
                         >
-                          <span
-                            style={{ backgroundColor: activeColor }}
-                            className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/25"
-                          />
                           <span>{wLabel}</span>
                           <span className="text-[10px] opacity-80">
                             {isMenuOpen ? "▴" : "▾"}
@@ -799,35 +838,6 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                               </div>
                             </div>
 
-                            {/* Action Couleur directe (ouvre le sélecteur natif) */}
-                            <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl bg-stone-900/70 border border-stone-800">
-                              <label className="flex items-center justify-between w-full text-[11px] font-bold text-stone-200 cursor-pointer">
-                                <span className="flex items-center gap-2">
-                                  <span
-                                    style={{ backgroundColor: activeColor }}
-                                    className="w-3 h-3 rounded-full border border-white/30"
-                                  />
-                                  <span>Couleur de la semaine</span>
-                                </span>
-                                <span className="text-[10px] font-mono text-stone-400">
-                                  {activeColor.toUpperCase()}
-                                </span>
-                                <input
-                                  type="color"
-                                  value={activeColor}
-                                  onChange={(e) =>
-                                    onUpdateWeekType(
-                                      wNum,
-                                      currentType,
-                                      wTypeObj?.customLabel,
-                                      e.target.value
-                                    )
-                                  }
-                                  className="sr-only"
-                                />
-                              </label>
-                            </div>
-
                             {/* Types par défaut */}
                             <div className="space-y-1">
                               <span className="text-[9px] font-bold uppercase text-stone-500 px-2 block">
@@ -835,6 +845,8 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                               </span>
                               {visibleDefaultTypes.map((key) => {
                                 const cfg = WEEK_TYPES_CONFIG[key];
+                                const color =
+                                  localDefaultColors[key] || cfg?.defaultColor;
                                 const confirmKey = `default:${key}`;
                                 const isPendingConfirm =
                                   confirmDeleteTypeId === confirmKey;
@@ -861,18 +873,14 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                           wNum,
                                           key,
                                           undefined,
-                                          cfg?.defaultColor
+                                          color
                                         );
                                         setOpenTypeMenuWeek(null);
                                       }}
-                                      className="flex items-center gap-2 truncate cursor-pointer text-left flex-1"
+                                      className="truncate cursor-pointer text-left flex-1"
                                     >
                                       <span
-                                        style={{ backgroundColor: cfg?.defaultColor }}
-                                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                                      />
-                                      <span
-                                        style={{ color: cfg?.defaultColor }}
+                                        style={{ color }}
                                         className="font-bold truncate"
                                       >
                                         {cfg?.label || key}
@@ -880,16 +888,39 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                     </button>
 
                                     {!isPendingConfirm ? (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setConfirmDeleteTypeId(confirmKey)
-                                        }
-                                        title={`Masquer « ${cfg?.label || key} »`}
-                                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-stone-400 hover:text-red-400 font-black px-1 transition-opacity cursor-pointer"
-                                      >
-                                        ✕
-                                      </button>
+                                      <div className="flex items-center gap-1.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                                        <label
+                                          title={`Changer la couleur de « ${cfg?.label || key} »`}
+                                          className="relative flex items-center justify-center cursor-pointer"
+                                        >
+                                          <span
+                                            style={{ backgroundColor: color }}
+                                            className="w-3 h-3 rounded-full border border-white/30 inline-block"
+                                          />
+                                          <input
+                                            type="color"
+                                            value={color}
+                                            onChange={(e) =>
+                                              handleChangeDefaultTypeColor(
+                                                key,
+                                                e.target.value,
+                                                wNum
+                                              )
+                                            }
+                                            className="sr-only"
+                                          />
+                                        </label>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setConfirmDeleteTypeId(confirmKey)
+                                          }
+                                          title={`Masquer « ${cfg?.label || key} »`}
+                                          className="text-stone-400 hover:text-red-400 font-black px-0.5 cursor-pointer"
+                                        >
+                                          ✕
+                                        </button>
+                                      </div>
                                     ) : (
                                       <div className="flex items-center gap-1 text-[9.5px] shrink-0">
                                         <button
@@ -927,6 +958,8 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                   Personnalisés
                                 </span>
                                 {customWeekTypes.map((cwt) => {
+                                  const color =
+                                    localCustomColors[cwt.id] || cwt.color;
                                   const isPendingConfirm =
                                     confirmDeleteTypeId === cwt.id;
                                   const isSelected =
@@ -954,18 +987,14 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                             wNum,
                                             "custom",
                                             cwt.label,
-                                            cwt.color
+                                            color
                                           );
                                           setOpenTypeMenuWeek(null);
                                         }}
-                                        className="flex items-center gap-2 truncate cursor-pointer text-left flex-1"
+                                        className="truncate cursor-pointer text-left flex-1"
                                       >
                                         <span
-                                          style={{ backgroundColor: cwt.color }}
-                                          className="w-2.5 h-2.5 rounded-full shrink-0"
-                                        />
-                                        <span
-                                          style={{ color: cwt.color }}
+                                          style={{ color }}
                                           className="font-bold truncate"
                                         >
                                           {cwt.label}
@@ -973,16 +1002,39 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                       </button>
 
                                       {!isPendingConfirm ? (
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            setConfirmDeleteTypeId(cwt.id)
-                                          }
-                                          title={`Supprimer « ${cwt.label} »`}
-                                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-stone-400 hover:text-red-400 font-black px-1 transition-opacity cursor-pointer"
-                                        >
-                                          ✕
-                                        </button>
+                                        <div className="flex items-center gap-1.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                                          <label
+                                            title={`Changer la couleur de « ${cwt.label} »`}
+                                            className="relative flex items-center justify-center cursor-pointer"
+                                          >
+                                            <span
+                                              style={{ backgroundColor: color }}
+                                              className="w-3 h-3 rounded-full border border-white/30 inline-block"
+                                            />
+                                            <input
+                                              type="color"
+                                              value={color}
+                                              onChange={(e) =>
+                                                handleChangeCustomTypeColor(
+                                                  cwt,
+                                                  e.target.value,
+                                                  wNum
+                                                )
+                                              }
+                                              className="sr-only"
+                                            />
+                                          </label>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setConfirmDeleteTypeId(cwt.id)
+                                            }
+                                            title={`Supprimer « ${cwt.label} »`}
+                                            className="text-stone-400 hover:text-red-400 font-black px-0.5 cursor-pointer"
+                                          >
+                                            ✕
+                                          </button>
+                                        </div>
                                       ) : (
                                         <div className="flex items-center gap-1 text-[9.5px] shrink-0">
                                           <button
