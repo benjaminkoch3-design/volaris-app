@@ -1,6 +1,6 @@
 // src/components/workout/WorkoutEditor.tsx
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Workout, WorkoutStep, LibraryWorkout, LibraryCategory, UserRole } from "../../types";
 import { WORKOUT_TYPES_CONFIG, WEEK_COLOR_PALETTE } from "../../constants";
 import {
@@ -56,6 +56,23 @@ interface WorkoutEditorProps {
   onDeleteCustomWorkoutType?: (id: string) => void;
 }
 
+const DEFAULT_WORKOUT_TYPE_KEYS = Object.keys(WORKOUT_TYPES_CONFIG).filter(
+  (k) => k !== "repos"
+);
+
+const DEFAULT_WORKOUT_TYPE_COLORS: Record<string, string> = {
+  recup: "#38BDF8",
+  footing: "#34D399",
+  footing_actif: "#059669",
+  cotes: "#D97706",
+  vma: "#EF4444",
+  seuil: "#F97316",
+  specifique: "#A855F7",
+  sortie_longue: "#EC4899",
+  activation: "#2563EB",
+  course: "#FBBF24",
+};
+
 const getRpeColor = (rpe: number) => {
   if (rpe <= 3) return "#10b981";
   if (rpe <= 5) return "#f59e0b";
@@ -63,7 +80,12 @@ const getRpeColor = (rpe: number) => {
   return "#ef4444";
 };
 
-const calculateHrRangeFromKarvonenOrMax = (fcRestVal: number, fcMaxVal: number, minPercent?: number, maxPercent?: number) => {
+const calculateHrRangeFromKarvonenOrMax = (
+  fcRestVal: number,
+  fcMaxVal: number,
+  minPercent?: number,
+  maxPercent?: number
+) => {
   const maxToUse = fcMaxVal && fcMaxVal > 0 ? fcMaxVal : 0;
   const restToUse = fcRestVal && fcRestVal > 0 ? fcRestVal : 0;
 
@@ -74,16 +96,50 @@ const calculateHrRangeFromKarvonenOrMax = (fcRestVal: number, fcMaxVal: number, 
     const minBpm = Math.round(restToUse + reserve * (minPercent / 100));
     const maxBpm = Math.round(restToUse + reserve * (maxPercent / 100));
     return `${minBpm} - ${maxBpm} bpm`;
-  } else {
-    const minBpm = Math.round((minPercent / 100) * maxToUse);
-    const maxBpm = Math.round((maxPercent / 100) * maxToUse);
-    return `${minBpm} - ${maxBpm} bpm`;
   }
+  const minBpm = Math.round((minPercent / 100) * maxToUse);
+  const maxBpm = Math.round((maxPercent / 100) * maxToUse);
+  return `${minBpm} - ${maxBpm} bpm`;
 };
+
+const STORAGE_KEY_PREFIX = "volaris_default_workout_type_prefs_";
+
+function loadLocalPrefs(role: UserRole): {
+  hiddenKeys: string[];
+  colors: Record<string, string>;
+} {
+  if (typeof window === "undefined") return { hiddenKeys: [], colors: {} };
+  try {
+    const raw = localStorage.getItem(`${STORAGE_KEY_PREFIX}${role}`);
+    if (!raw) return { hiddenKeys: [], colors: {} };
+    const parsed = JSON.parse(raw);
+    return {
+      hiddenKeys: Array.isArray(parsed?.hiddenKeys) ? parsed.hiddenKeys : [],
+      colors: parsed?.colors && typeof parsed.colors === "object" ? parsed.colors : {},
+    };
+  } catch {
+    return { hiddenKeys: [], colors: {} };
+  }
+}
+
+function saveLocalPrefs(
+  role: UserRole,
+  hiddenKeys: string[],
+  colors: Record<string, string>
+) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(
+      `${STORAGE_KEY_PREFIX}${role}`,
+      JSON.stringify({ hiddenKeys, colors })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
   workout,
-  startDate,
   isLibraryEditing = false,
   onClose,
   onUpdateWorkout,
@@ -109,9 +165,43 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
   const [showImportModal, setShowImportModal] = useState(false);
   const [selectedCatId, setSelectedCatId] = useState<string>(categories[0]?.id || "");
 
+  const typeMenuRef = useRef<HTMLDivElement | null>(null);
+  const [isTypeMenuOpen, setIsTypeMenuOpen] = useState(false);
   const [isCreatingWorkoutType, setIsCreatingWorkoutType] = useState(false);
   const [newWorkoutTypeLabel, setNewWorkoutTypeLabel] = useState("");
   const [newWorkoutTypeColor, setNewWorkoutTypeColor] = useState("#CF9A61");
+  const [confirmDeleteTypeKey, setConfirmDeleteTypeKey] = useState<string | null>(null);
+  const [hiddenDefaultTypes, setHiddenDefaultTypes] = useState<string[]>([]);
+  const [localDefaultTypeColors, setLocalDefaultTypeColors] = useState<Record<string, string>>({});
+  const [localCustomTypeColors, setLocalCustomTypeColors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    const prefs = loadLocalPrefs(userRole);
+    setHiddenDefaultTypes(prefs.hiddenKeys);
+    setLocalDefaultTypeColors(prefs.colors);
+  }, [userRole]);
+
+  useEffect(() => {
+    if (!isTypeMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (typeMenuRef.current && !typeMenuRef.current.contains(e.target as Node)) {
+        setIsTypeMenuOpen(false);
+        setConfirmDeleteTypeKey(null);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsTypeMenuOpen(false);
+        setConfirmDeleteTypeKey(null);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [isTypeMenuOpen]);
 
   const numericVma = typeof vma === "string" ? parseFloat(vma.replace(",", ".")) : Number(vma || 0);
   const numericFcRest = typeof fcRest === "string" ? parseFloat(fcRest) : Number(fcRest || 0);
@@ -119,7 +209,9 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
 
   const isCoach = userRole === "coach";
   const activeVmaTemplates = isCoach
-    ? (coachVmaTemplates.length > 0 ? coachVmaTemplates : athleteVmaTemplates)
+    ? coachVmaTemplates.length > 0
+      ? coachVmaTemplates
+      : athleteVmaTemplates
     : athleteVmaTemplates;
 
   const metrics = calculateStepMetrics(
@@ -138,14 +230,36 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
       t.label.toLowerCase() === currentTypeKey.toLowerCase()
   );
 
-  const baseTypeConfig = getWorkoutTypeConfig(matchedCustomWorkoutType ? "footing" : currentTypeKey);
-  const activeTypeColor = matchedCustomWorkoutType?.color || null;
+  const baseTypeConfig = getWorkoutTypeConfig(
+    matchedCustomWorkoutType ? "footing" : (currentTypeKey as any)
+  );
+  const visibleDefaultTypes = DEFAULT_WORKOUT_TYPE_KEYS.filter(
+    (key) => !hiddenDefaultTypes.includes(key)
+  );
+
+  const getDefaultTypeColor = (key: string) =>
+    localDefaultTypeColors[key] || DEFAULT_WORKOUT_TYPE_COLORS[key] || "#CF9A61";
+
+  const getCustomTypeColor = (cwt: CustomWorkoutType) =>
+    localCustomTypeColors[cwt.id] || cwt.color || "#CF9A61";
+
+  const activeTypeLabel = matchedCustomWorkoutType
+    ? matchedCustomWorkoutType.label
+    : currentTypeKey === "vma"
+    ? "Fractionné"
+    : baseTypeConfig.label;
+
+  const activeTypeColor = matchedCustomWorkoutType
+    ? getCustomTypeColor(matchedCustomWorkoutType)
+    : getDefaultTypeColor(currentTypeKey);
 
   const themeColor = isCoach ? "#CDCF61" : "#CF9A61";
   const themeHoverBg = isCoach ? "hover:bg-[#b8bb52]" : "hover:bg-[#b88652]";
 
   const availableHrTemplates = isCoach
-    ? (coachHrTemplates.length > 0 ? coachHrTemplates : athleteHrTemplates)
+    ? coachHrTemplates.length > 0
+      ? coachHrTemplates
+      : athleteHrTemplates
     : athleteHrTemplates;
 
   const defaultVmaTemplate =
@@ -163,16 +277,17 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
     if (!trimmed) return;
     const color = newWorkoutTypeColor || "#CF9A61";
 
+    const existing = customWorkoutTypes.find(
+      (t) => t.label.toLowerCase() === trimmed.toLowerCase()
+    );
+
     if (onAddCustomWorkoutType) {
       onAddCustomWorkoutType(trimmed, color);
-      const existing = customWorkoutTypes.find(
-        (t) => t.label.toLowerCase() === trimmed.toLowerCase()
-      );
-      if (existing) {
-        onUpdateWorkout(workout.id, "type", `custom:${existing.id}`);
-      } else {
-        onUpdateWorkout(workout.id, "type", trimmed);
-      }
+    }
+
+    if (existing) {
+      setLocalCustomTypeColors((prev) => ({ ...prev, [existing.id]: color }));
+      onUpdateWorkout(workout.id, "type", `custom:${existing.id}`);
     } else {
       onUpdateWorkout(workout.id, "type", trimmed);
     }
@@ -180,6 +295,27 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
     setNewWorkoutTypeLabel("");
     setNewWorkoutTypeColor("#CF9A61");
     setIsCreatingWorkoutType(false);
+    setIsTypeMenuOpen(false);
+  };
+
+  const handleHideDefaultWorkoutType = (key: string) => {
+    const nextHidden = hiddenDefaultTypes.includes(key)
+      ? hiddenDefaultTypes
+      : [...hiddenDefaultTypes, key];
+    setHiddenDefaultTypes(nextHidden);
+    saveLocalPrefs(userRole, nextHidden, localDefaultTypeColors);
+    setConfirmDeleteTypeKey(null);
+
+    if (currentTypeKey === key) {
+      const fallback = DEFAULT_WORKOUT_TYPE_KEYS.find(
+        (k) => k !== key && !nextHidden.includes(k)
+      );
+      if (fallback) {
+        onUpdateWorkout(workout.id, "type", fallback);
+      } else if (customWorkoutTypes[0]) {
+        onUpdateWorkout(workout.id, "type", `custom:${customWorkoutTypes[0].id}`);
+      }
+    }
   };
 
   const handleDeleteCustomType = (typeId: string) => {
@@ -192,6 +328,7 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
       onUpdateWorkout(workout.id, "type", "footing");
     }
 
+    setConfirmDeleteTypeKey(null);
     if (onDeleteCustomWorkoutType) {
       onDeleteCustomWorkoutType(typeId);
     }
@@ -199,7 +336,7 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
 
   const adaptStepsToCurrentAthleteZones = (steps: WorkoutStep[]): WorkoutStep[] => {
     return steps.map((step) => {
-      let updatedStep = { ...step };
+      const updatedStep = { ...step };
 
       if (step.type === "repeat" && step.nestedSteps && step.nestedSteps.length > 0) {
         updatedStep.nestedSteps = adaptStepsToCurrentAthleteZones(step.nestedSteps);
@@ -207,14 +344,18 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
       }
 
       if (step.goalType === "vma_zone" && step.targetZoneId && defaultVmaTemplate?.zones) {
-        const originalZoneIndex = defaultVmaTemplate.zones.findIndex((z: any) => z.id === step.targetZoneId);
+        const originalZoneIndex = defaultVmaTemplate.zones.findIndex(
+          (z: any) => z.id === step.targetZoneId
+        );
         if (originalZoneIndex !== -1 && defaultVmaTemplate.zones[originalZoneIndex]) {
           const matchedZone = defaultVmaTemplate.zones[originalZoneIndex];
           updatedStep.targetZoneId = matchedZone.id;
           updatedStep.targetZoneName = matchedZone.name;
         }
       } else if (step.goalType === "hr_zone" && step.targetZoneId && defaultHrTemplate?.zones) {
-        const originalZoneIndex = defaultHrTemplate.zones.findIndex((z: any) => z.id === step.targetZoneId);
+        const originalZoneIndex = defaultHrTemplate.zones.findIndex(
+          (z: any) => z.id === step.targetZoneId
+        );
         if (originalZoneIndex !== -1 && defaultHrTemplate.zones[originalZoneIndex]) {
           const matchedZone = defaultHrTemplate.zones[originalZoneIndex];
           updatedStep.targetZoneId = matchedZone.id;
@@ -264,19 +405,19 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
     if (endCondition === "distance") {
       if (str.endsWith("km")) return { val: str.replace("km", "").trim(), unit: "km" };
       return { val: str.replace("m", "").trim(), unit: "m" };
-    } else {
-      if (str.endsWith("s") || str.endsWith("sec")) return { val: str.replace(/[a-z]/g, "").trim(), unit: "s" };
-      if (str.endsWith("h")) return { val: str.replace("h", "").trim(), unit: "h" };
-      return { val: str.replace(/[a-z]/g, "").trim(), unit: "min" };
     }
+    if (str.endsWith("s") || str.endsWith("sec")) {
+      return { val: str.replace(/[a-z]/g, "").trim(), unit: "s" };
+    }
+    if (str.endsWith("h")) return { val: str.replace("h", "").trim(), unit: "h" };
+    return { val: str.replace(/[a-z]/g, "").trim(), unit: "min" };
   };
 
-  const cleanPaceInput = (val: string) => {
-    return val.replace(/min\/km/gi, "").replace(/\/km/gi, "").trim();
-  };
+  const cleanPaceInput = (val: string) =>
+    val.replace(/min\/km/gi, "").replace(/\/km/gi, "").trim();
 
-  const renderStepsList = (steps: WorkoutStep[], parentPath: string[] = []) => {
-    return steps.map((step, idx) => {
+  const renderStepsList = (steps: WorkoutStep[], parentPath: string[] = []) =>
+    steps.map((step, idx) => {
       const currentPath = [...parentPath, idx.toString()];
       const parsed = parseStepDurationOrDist(step.durationOrDist, step.endCondition);
       const isRecoveryStep = step.type === "recup" || step.type === "recup_marche";
@@ -290,7 +431,7 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
           (step.targetZoneId && String(z.id) === String(step.targetZoneId)) ||
           (step.targetZoneId && String(z.name) === String(step.targetZoneId)) ||
           (step.targetZoneName && String(z.name) === String(step.targetZoneName)) ||
-          (String(zIdx) === String(step.targetZoneId))
+          String(zIdx) === String(step.targetZoneId)
       );
 
       const selectedHrZone = defaultHrTemplate?.zones?.find(
@@ -298,7 +439,7 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
           (step.targetZoneId && String(z.id) === String(step.targetZoneId)) ||
           (step.targetZoneId && String(z.name) === String(step.targetZoneId)) ||
           (step.targetZoneName && String(z.name) === String(step.targetZoneName)) ||
-          (String(zIdx) === String(step.targetZoneId))
+          String(zIdx) === String(step.targetZoneId)
       );
 
       const vmaMinMax = selectedVmaZone ? getZoneMinMax(selectedVmaZone) : { min: 0, max: 0 };
@@ -306,19 +447,31 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
 
       const computedVmaPaceRange = selectedVmaZone
         ? numericVma > 0
-          ? (selectedVmaZone.paceMin && selectedVmaZone.paceMax
-              ? `${selectedVmaZone.paceMin} - ${selectedVmaZone.paceMax} /km`
-              : calculatePaceRangeFromVmaTemplates(numericVma, step.targetZoneId, step.targetZoneName, activeVmaTemplates))
+          ? selectedVmaZone.paceMin && selectedVmaZone.paceMax
+            ? `${selectedVmaZone.paceMin} - ${selectedVmaZone.paceMax} /km`
+            : calculatePaceRangeFromVmaTemplates(
+                numericVma,
+                step.targetZoneId,
+                step.targetZoneName,
+                activeVmaTemplates
+              )
           : `${vmaMinMax.min}% - ${vmaMinMax.max}% VMA`
         : null;
 
       const computedHrBpmRange = selectedHrZone
-        ? (numericFcMax > 0
-            ? (selectedHrZone.minBpm && selectedHrZone.maxBpm
-                ? `${selectedHrZone.minBpm} - ${selectedHrZone.maxBpm} bpm`
-                : calculateHrRangeFromKarvonenOrMax(numericFcRest, numericFcMax, hrMinMax.min, hrMinMax.max))
-            : `${hrMinMax.min}% - ${hrMinMax.max}% FCR`)
-        : (hrMinMax.min > 0 || hrMinMax.max > 0 ? `${hrMinMax.min}% - ${hrMinMax.max}%` : null);
+        ? numericFcMax > 0
+          ? selectedHrZone.minBpm && selectedHrZone.maxBpm
+            ? `${selectedHrZone.minBpm} - ${selectedHrZone.maxBpm} bpm`
+            : calculateHrRangeFromKarvonenOrMax(
+                numericFcRest,
+                numericFcMax,
+                hrMinMax.min,
+                hrMinMax.max
+              )
+          : `${hrMinMax.min}% - ${hrMinMax.max}% FCR`
+        : hrMinMax.min > 0 || hrMinMax.max > 0
+        ? `${hrMinMax.min}% - ${hrMinMax.max}%`
+        : null;
 
       return (
         <div
@@ -626,21 +779,28 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
                             Sélectionner la zone VMA
                           </label>
                           <span className="text-[8px] text-[#CF9A61] font-bold">
-                            Modèle : {defaultVmaTemplate.name} {defaultVmaTemplate.isDefault ? "⭐" : ""}
+                            Modèle : {defaultVmaTemplate.name}{" "}
+                            {defaultVmaTemplate.isDefault ? "⭐" : ""}
                           </span>
                         </div>
                         <select
                           value={step.targetZoneId || ""}
                           onChange={(e) => {
                             const zoneId = e.target.value;
-                            const zone = defaultVmaTemplate.zones?.find((z: any, zIdx: number) =>
-                              String(z.id) === zoneId ||
-                              String(z.name) === zoneId ||
-                              String(zIdx) === zoneId
+                            const zone = defaultVmaTemplate.zones?.find(
+                              (z: any, zIdx: number) =>
+                                String(z.id) === zoneId ||
+                                String(z.name) === zoneId ||
+                                String(zIdx) === zoneId
                             );
                             onUpdateStep(workout.id, currentPath, "targetZoneId", zoneId);
                             if (zone) {
-                              onUpdateStep(workout.id, currentPath, "targetZoneName", zone.name || `Zone`);
+                              onUpdateStep(
+                                workout.id,
+                                currentPath,
+                                "targetZoneName",
+                                zone.name || "Zone"
+                              );
                             } else {
                               onUpdateStep(workout.id, currentPath, "targetZoneName", zoneId);
                             }
@@ -661,16 +821,21 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
 
                         {computedVmaPaceRange && (
                           <div className="mt-2 p-2 bg-[#CDCF61]/10 border border-[#CDCF61]/40 rounded-xl flex justify-between items-center">
-                            <span className="text-[9px] font-bold text-stone-300 uppercase">Cible Allure :</span>
+                            <span className="text-[9px] font-bold text-stone-300 uppercase">
+                              Cible Allure :
+                            </span>
                             {isLibraryEditing ? (
                               <span className="text-xs font-black text-[#CDCF61] font-mono">
                                 {vmaMinMax.min}% - {vmaMinMax.max}% VMA
                               </span>
                             ) : numericVma > 0 ? (
-                              <span className="text-xs font-black text-[#CDCF61] font-mono">{computedVmaPaceRange}</span>
+                              <span className="text-xs font-black text-[#CDCF61] font-mono">
+                                {computedVmaPaceRange}
+                              </span>
                             ) : (
                               <span className="text-[9px] font-bold text-amber-400">
-                                {vmaMinMax.min}% - {vmaMinMax.max}% VMA (VMA non renseignée dans le profil)
+                                {vmaMinMax.min}% - {vmaMinMax.max}% VMA (VMA non renseignée dans le
+                                profil)
                               </span>
                             )}
                           </div>
@@ -700,14 +865,20 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
                           value={step.targetZoneId || ""}
                           onChange={(e) => {
                             const zoneId = e.target.value;
-                            const zone = defaultHrTemplate.zones?.find((z: any, zIdx: number) =>
-                              String(z.id) === zoneId ||
-                              String(z.name) === zoneId ||
-                              String(zIdx) === zoneId
+                            const zone = defaultHrTemplate.zones?.find(
+                              (z: any, zIdx: number) =>
+                                String(z.id) === zoneId ||
+                                String(z.name) === zoneId ||
+                                String(zIdx) === zoneId
                             );
                             onUpdateStep(workout.id, currentPath, "targetZoneId", zoneId);
                             if (zone) {
-                              onUpdateStep(workout.id, currentPath, "targetZoneName", zone.name || `Zone`);
+                              onUpdateStep(
+                                workout.id,
+                                currentPath,
+                                "targetZoneName",
+                                zone.name || "Zone"
+                              );
                             } else {
                               onUpdateStep(workout.id, currentPath, "targetZoneName", zoneId);
                             }
@@ -728,7 +899,9 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
 
                         {selectedHrZone && (
                           <div className="mt-2 p-2 bg-[#CDCF61]/10 border border-[#CDCF61]/40 rounded-xl flex justify-between items-center">
-                            <span className="text-[9px] font-bold text-stone-300 uppercase">Cible FC :</span>
+                            <span className="text-[9px] font-bold text-stone-300 uppercase">
+                              Cible FC :
+                            </span>
                             {isLibraryEditing ? (
                               <span className="text-xs font-black text-[#CDCF61] font-mono">
                                 {hrMinMax.min}% - {hrMinMax.max}% FCR
@@ -739,7 +912,8 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
                               </span>
                             ) : (
                               <span className="text-[9px] font-bold text-amber-400">
-                                {hrMinMax.min}% - {hrMinMax.max}% FCR (FC Max non renseignée dans le profil)
+                                {hrMinMax.min}% - {hrMinMax.max}% FCR (FC Max non renseignée dans le
+                                profil)
                               </span>
                             )}
                           </div>
@@ -763,7 +937,12 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
                         value={step.targetRpe ?? ""}
                         onChange={(e) => {
                           const val = e.target.value;
-                          onUpdateStep(workout.id, currentPath, "targetRpe", val === "" ? "" : Math.min(10, Math.max(1, parseInt(val, 10))));
+                          onUpdateStep(
+                            workout.id,
+                            currentPath,
+                            "targetRpe",
+                            val === "" ? "" : Math.min(10, Math.max(1, parseInt(val, 10)))
+                          );
                         }}
                         className="w-20 bg-stone-950 border border-stone-800 text-[10px] font-black text-stone-100 rounded-lg p-1.5 text-center focus:outline-none"
                       />
@@ -801,7 +980,7 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
                       className="w-3.5 h-3.5 rounded border-stone-700 bg-stone-950 text-[#CF9A61] focus:ring-0 cursor-pointer accent-[#CF9A61]"
                     />
                     <span className="font-semibold">
-                      🚶 Récupération à la marche (allure estimée : 10'00/km)
+                      🚶 Récupération à la marche (allure estimée : 10&apos;00/km)
                     </span>
                   </label>
                 </div>
@@ -811,16 +990,17 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
         </div>
       );
     });
-  };
 
   const currentRpeRaw = workout.rpe;
-  const rpeNumeric = currentRpeRaw !== undefined && currentRpeRaw !== "" ? parseInt(String(currentRpeRaw), 10) : 5;
+  const rpeNumeric =
+    currentRpeRaw !== undefined && currentRpeRaw !== ""
+      ? parseInt(String(currentRpeRaw), 10)
+      : 5;
   const rpeColor = getRpeColor(rpeNumeric || 5);
 
   return (
     <div className="fixed inset-0 bg-stone-950/90 backdrop-blur-md flex items-center justify-center p-4 z-50 overflow-y-auto font-sans">
       <div className="bg-stone-900 border border-stone-800 rounded-3xl p-5 max-w-lg w-full space-y-4 shadow-2xl animate-fadeIn my-auto max-h-[90vh] overflow-y-auto custom-scrollbar">
-
         <div className="flex justify-between items-center border-b border-stone-800 pb-3 gap-2">
           <div>
             <span
@@ -965,7 +1145,9 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
               Durée Estimée
             </span>
             <span style={{ color: themeColor }} className="text-base font-black">
-              {metrics.totalMinutes && Number(metrics.totalMinutes) > 0 ? `${metrics.totalMinutes} min` : "-"}
+              {metrics.totalMinutes && Number(metrics.totalMinutes) > 0
+                ? `${metrics.totalMinutes} min`
+                : "-"}
             </span>
           </div>
         </div>
@@ -987,97 +1169,280 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
             <input
               type="text"
               value={workout.title ?? ""}
-              onChange={(e) =>
-                onUpdateWorkout(workout.id, "title", e.target.value)
-              }
+              onChange={(e) => onUpdateWorkout(workout.id, "title", e.target.value)}
               placeholder="Ex: Fractionné court 10x400m"
               className="w-full bg-stone-950 border border-stone-800 rounded-xl px-3 py-2 text-xs text-stone-100 focus:outline-none focus:border-[#CF9A61] placeholder:text-stone-600 font-bold"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <label className="block text-[10px] uppercase font-bold text-stone-400">
-                  Type de séance
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsCreatingWorkoutType((prev) => !prev);
-                    setNewWorkoutTypeLabel("");
-                    setNewWorkoutTypeColor("#CF9A61");
-                  }}
-                  className="text-[9px] font-bold text-[#CF9A61] hover:underline cursor-pointer"
-                >
-                  {isCreatingWorkoutType ? "Fermer" : "+ Nouveau type"}
-                </button>
-              </div>
+            <div ref={typeMenuRef} className="relative space-y-1">
+              <label className="block text-[10px] uppercase font-bold text-stone-400">
+                Type de séance
+              </label>
 
-              <select
-                value={
-                  matchedCustomWorkoutType
-                    ? `custom:${matchedCustomWorkoutType.id}`
-                    : currentTypeKey
-                }
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val === "__create_workout_type__") {
-                    setIsCreatingWorkoutType(true);
-                    setNewWorkoutTypeLabel("");
-                    setNewWorkoutTypeColor("#CF9A61");
-                    return;
-                  }
-                  onUpdateWorkout(workout.id, "type", val);
+              <button
+                type="button"
+                aria-expanded={isTypeMenuOpen}
+                onClick={() => {
+                  setIsTypeMenuOpen((prev) => !prev);
+                  setConfirmDeleteTypeKey(null);
                 }}
-                style={
-                  activeTypeColor
-                    ? {
-                        color: activeTypeColor,
-                        borderColor: `${activeTypeColor}80`,
-                        backgroundColor: `${activeTypeColor}15`,
-                      }
-                    : undefined
-                }
-                className={`w-full bg-stone-950 border rounded-xl px-3 py-2 text-xs font-black uppercase focus:outline-none cursor-pointer ${
-                  activeTypeColor ? "" : baseTypeConfig.badgeClass
-                }`}
+                style={{
+                  color: activeTypeColor,
+                  borderColor: `${activeTypeColor}80`,
+                  backgroundColor: `${activeTypeColor}15`,
+                }}
+                className="w-full flex items-center justify-between gap-2 bg-stone-950 border rounded-xl px-3 py-2 text-xs font-black uppercase focus:outline-none cursor-pointer transition"
               >
-                {Object.entries(WORKOUT_TYPES_CONFIG)
-                  .filter(([key]) => key !== "repos")
-                  .map(([key, config]) => {
-                    const displayLabel = key === "vma" ? "Fractionné" : config.label;
-                    return (
-                      <option
-                        key={key}
-                        value={key}
-                        className="bg-stone-900 text-stone-100 font-normal"
+                <span className="truncate">{activeTypeLabel}</span>
+                <span className="text-[10px] opacity-80 shrink-0">
+                  {isTypeMenuOpen ? "▴" : "▾"}
+                </span>
+              </button>
+
+              {isTypeMenuOpen && (
+                <div className="absolute left-0 mt-1.5 w-72 bg-stone-950 border border-stone-700 rounded-2xl p-3 shadow-2xl z-40 space-y-2.5 max-h-96 overflow-y-auto">
+                  <div className="flex items-center justify-between pb-1.5 border-b border-stone-800">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-stone-300">
+                      Types de séance
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {hiddenDefaultTypes.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHiddenDefaultTypes([]);
+                            saveLocalPrefs(userRole, [], localDefaultTypeColors);
+                          }}
+                          className="text-[9.5px] font-bold text-[#CF9A61] hover:underline cursor-pointer"
+                        >
+                          Restaurer défaut
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsTypeMenuOpen(false);
+                          setConfirmDeleteTypeKey(null);
+                        }}
+                        className="text-xs text-stone-400 hover:text-stone-100 cursor-pointer"
+                        title="Fermer"
                       >
-                        {displayLabel}
-                      </option>
-                    );
-                  })}
+                        ✕
+                      </button>
+                    </div>
+                  </div>
 
-                {customWorkoutTypes.map((cwt) => (
-                  <option
-                    key={cwt.id}
-                    value={`custom:${cwt.id}`}
-                    className="bg-stone-900 text-stone-100 font-normal"
-                  >
-                    {cwt.label}
-                  </option>
-                ))}
+                  <div className="space-y-1">
+                    <span className="text-[9px] font-bold uppercase text-stone-500 px-2 block">
+                      Par défaut
+                    </span>
+                    {visibleDefaultTypes.map((key) => {
+                      const cfg = WORKOUT_TYPES_CONFIG[key as keyof typeof WORKOUT_TYPES_CONFIG];
+                      const label = key === "vma" ? "Fractionné" : cfg?.label || key;
+                      const color = getDefaultTypeColor(key);
+                      const confirmKey = `default:${key}`;
+                      const isPendingConfirm = confirmDeleteTypeKey === confirmKey;
+                      const isSelected = !matchedCustomWorkoutType && currentTypeKey === key;
 
-                <option
-                  value="__create_workout_type__"
-                  className="bg-stone-900 text-[#CF9A61] font-bold"
-                >
-                  + Créer un type de séance...
-                </option>
-              </select>
+                      return (
+                        <div
+                          key={key}
+                          onMouseLeave={() => {
+                            if (isPendingConfirm) setConfirmDeleteTypeKey(null);
+                          }}
+                          className={`group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs transition ${
+                            isSelected
+                              ? "bg-stone-900 ring-1 ring-[#CF9A61]/50"
+                              : "hover:bg-stone-900"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateWorkout(workout.id, "type", key);
+                              setIsTypeMenuOpen(false);
+                            }}
+                            className="truncate cursor-pointer text-left flex-1"
+                          >
+                            <span style={{ color }} className="font-bold uppercase truncate">
+                              {label}
+                            </span>
+                          </button>
+
+                          {!isPendingConfirm ? (
+                            <div className="flex items-center gap-1.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                              <label
+                                title={`Changer la couleur de « ${label} »`}
+                                className="relative flex items-center justify-center cursor-pointer"
+                              >
+                                <span
+                                  style={{ backgroundColor: color }}
+                                  className="w-3 h-3 rounded-full border border-white/30 inline-block"
+                                />
+                                <input
+                                  type="color"
+                                  value={color}
+                                  onChange={(e) => {
+                                    const nextColors = {
+                                      ...localDefaultTypeColors,
+                                      [key]: e.target.value,
+                                    };
+                                    setLocalDefaultTypeColors(nextColors);
+                                    saveLocalPrefs(userRole, hiddenDefaultTypes, nextColors);
+                                  }}
+                                  className="sr-only"
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteTypeKey(confirmKey)}
+                                title={`Masquer « ${label} »`}
+                                className="text-stone-400 hover:text-red-400 font-black px-0.5 cursor-pointer"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1 text-[9.5px] shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleHideDefaultWorkoutType(key)}
+                                className="text-red-400 hover:underline font-black cursor-pointer"
+                              >
+                                Oui
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteTypeKey(null)}
+                                className="text-stone-400 hover:text-stone-200 cursor-pointer"
+                              >
+                                Non
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {customWorkoutTypes.length > 0 && (
+                    <div className="space-y-1 pt-1.5 border-t border-stone-800/80">
+                      <span className="text-[9px] font-bold uppercase text-stone-500 px-2 block">
+                        Personnalisés
+                      </span>
+                      {customWorkoutTypes.map((cwt) => {
+                        const color = getCustomTypeColor(cwt);
+                        const confirmKey = `custom:${cwt.id}`;
+                        const isPendingConfirm = confirmDeleteTypeKey === confirmKey;
+                        const isSelected = matchedCustomWorkoutType?.id === cwt.id;
+
+                        return (
+                          <div
+                            key={cwt.id}
+                            onMouseLeave={() => {
+                              if (isPendingConfirm) setConfirmDeleteTypeKey(null);
+                            }}
+                            className={`group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs transition ${
+                              isSelected
+                                ? "bg-stone-900 ring-1 ring-[#CF9A61]/50"
+                                : "hover:bg-stone-900"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onUpdateWorkout(workout.id, "type", `custom:${cwt.id}`);
+                                setIsTypeMenuOpen(false);
+                              }}
+                              className="truncate cursor-pointer text-left flex-1"
+                            >
+                              <span style={{ color }} className="font-bold uppercase truncate">
+                                {cwt.label}
+                              </span>
+                            </button>
+
+                            {!isPendingConfirm ? (
+                              <div className="flex items-center gap-1.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                                <label
+                                  title={`Changer la couleur de « ${cwt.label} »`}
+                                  className="relative flex items-center justify-center cursor-pointer"
+                                >
+                                  <span
+                                    style={{ backgroundColor: color }}
+                                    className="w-3 h-3 rounded-full border border-white/30 inline-block"
+                                  />
+                                  <input
+                                    type="color"
+                                    value={color}
+                                    onChange={(e) => {
+                                      const nextColor = e.target.value;
+                                      setLocalCustomTypeColors((prev) => ({
+                                        ...prev,
+                                        [cwt.id]: nextColor,
+                                      }));
+                                      if (onAddCustomWorkoutType) {
+                                        onAddCustomWorkoutType(cwt.label, nextColor);
+                                      }
+                                    }}
+                                    className="sr-only"
+                                  />
+                                </label>
+                                {onDeleteCustomWorkoutType && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteTypeKey(confirmKey)}
+                                    title={`Supprimer « ${cwt.label} »`}
+                                    className="text-stone-400 hover:text-red-400 font-black px-0.5 cursor-pointer"
+                                  >
+                                    ✕
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-1 text-[9.5px] shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteCustomType(cwt.id)}
+                                  className="text-red-400 hover:underline font-black cursor-pointer"
+                                >
+                                  Oui
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteTypeKey(null)}
+                                  className="text-stone-400 hover:text-stone-200 cursor-pointer"
+                                >
+                                  Non
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="pt-1.5 border-t border-stone-800/80">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCreatingWorkoutType(true);
+                        setNewWorkoutTypeLabel("");
+                        setNewWorkoutTypeColor("#CF9A61");
+                        setIsTypeMenuOpen(false);
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-[#CF9A61] hover:bg-[#CF9A61]/10 transition cursor-pointer"
+                    >
+                      + Créer un type de séance...
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {isCreatingWorkoutType && (
-                <div className="p-2.5 rounded-xl bg-stone-950 border border-stone-800 space-y-2">
+                <div className="p-2.5 rounded-xl bg-stone-950 border border-stone-800 space-y-2 mt-1.5">
                   <div className="flex items-center gap-1.5">
                     <input
                       type="text"
@@ -1126,35 +1491,6 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
                   </div>
                 </div>
               )}
-
-              {customWorkoutTypes.length > 0 && (
-                <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                  <span className="text-[9px] uppercase font-bold text-stone-500">
-                    Types perso :
-                  </span>
-                  {customWorkoutTypes.map((cwt) => (
-                    <span
-                      key={cwt.id}
-                      style={{
-                        color: cwt.color,
-                        borderColor: `${cwt.color}60`,
-                        backgroundColor: `${cwt.color}15`,
-                      }}
-                      className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-md border"
-                    >
-                      <span>{cwt.label}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteCustomType(cwt.id)}
-                        title={`Supprimer le type "${cwt.label}"`}
-                        className="hover:text-red-400 font-black cursor-pointer"
-                      >
-                        ✕
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
             </div>
 
             <div className="space-y-1">
@@ -1192,9 +1528,7 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
                   min="1"
                   max="10"
                   value={rpeNumeric}
-                  onChange={(e) =>
-                    onUpdateWorkout(workout.id, "rpe", e.target.value)
-                  }
+                  onChange={(e) => onUpdateWorkout(workout.id, "rpe", e.target.value)}
                   className="w-full opacity-0 cursor-pointer absolute inset-0 z-10"
                 />
                 <div
@@ -1218,9 +1552,7 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
             <textarea
               rows={2}
               value={workout.description || ""}
-              onChange={(e) =>
-                onUpdateWorkout(workout.id, "description", e.target.value)
-              }
+              onChange={(e) => onUpdateWorkout(workout.id, "description", e.target.value)}
               placeholder="Ex: Séance de soutien VMA visant à maintenir la régularité du rythme."
               className="w-full bg-stone-950 border border-stone-800 rounded-xl px-3 py-2 text-xs text-stone-100 focus:outline-none focus:border-[#CF9A61] placeholder:text-stone-600 custom-scrollbar resize-none"
             />
@@ -1233,9 +1565,7 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
             <input
               type="text"
               value={workout.remark || ""}
-              onChange={(e) =>
-                onUpdateWorkout(workout.id, "remark", e.target.value)
-              }
+              onChange={(e) => onUpdateWorkout(workout.id, "remark", e.target.value)}
               placeholder="Ex: 2 min de récupération marchée entre les séries."
               className="w-full bg-stone-950 border border-stone-800 rounded-xl px-3 py-2 text-xs text-stone-100 focus:outline-none focus:border-[#CF9A61] placeholder:text-stone-600"
             />
@@ -1245,7 +1575,7 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
         <div className="space-y-3 border-t border-stone-800 pt-3">
           <div className="flex justify-between items-center">
             <label className="text-[11px] uppercase font-black text-stone-200 tracking-wider">
-              Blocs d'entraînement <span className="text-[#CF6361]">*</span>
+              Blocs d&apos;entraînement <span className="text-[#CF6361]">*</span>
             </label>
             <button
               type="button"
@@ -1269,9 +1599,7 @@ export const WorkoutEditor: React.FC<WorkoutEditorProps> = ({
           <div className="space-y-2.5 max-h-[25vh] overflow-y-auto custom-scrollbar pr-1">
             {!workout.steps || workout.steps.length === 0 ? (
               <div className="bg-stone-950/60 border border-dashed border-stone-800 rounded-2xl p-4 text-center space-y-1">
-                <p className="text-xs text-stone-400 font-bold">
-                  Aucun bloc configuré
-                </p>
+                <p className="text-xs text-stone-400 font-bold">Aucun bloc configuré</p>
                 <p className="text-[10px] text-stone-500">
                   Ajoutez au moins un bloc pour enregistrer cette séance.
                 </p>

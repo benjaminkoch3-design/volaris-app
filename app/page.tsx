@@ -596,6 +596,35 @@ export default function Home() {
 
   const [customWorkoutTypes, setCustomWorkoutTypes] = useState<CustomWorkoutType[]>([]);
 
+  const getCustomWorkoutTypesStorageKey = () => {
+    const uid = session?.user?.id || "guest";
+    return `volaris_custom_workout_types_${uid}_${userRole}`;
+  };
+
+  const persistCustomWorkoutTypesLocal = (items: CustomWorkoutType[]) => {
+    if (typeof window === "undefined") return;
+    try {
+      localStorage.setItem(getCustomWorkoutTypesStorageKey(), JSON.stringify(items));
+    } catch (e) {
+      console.warn("Erreur stockage local types de séance :", e);
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = localStorage.getItem(getCustomWorkoutTypesStorageKey());
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setCustomWorkoutTypes((prev) => (prev.length > 0 ? prev : parsed));
+        }
+      }
+    } catch (e) {
+      console.warn("Erreur lecture locale types de séance :", e);
+    }
+  }, [session?.user?.id, userRole]);
+
   const handleAddCustomWorkoutType = async (label: string, color: string) => {
     const trimmed = label.trim();
     if (!trimmed) return;
@@ -606,14 +635,20 @@ export default function Home() {
     );
 
     if (existing) {
-      setCustomWorkoutTypes((prev) =>
-        prev.map((t) => (t.id === existing.id ? { ...t, color: resolvedColor } : t))
+      const updated = customWorkoutTypes.map((t) =>
+        t.id === existing.id ? { ...t, color: resolvedColor } : t
       );
+      setCustomWorkoutTypes(updated);
+      persistCustomWorkoutTypesLocal(updated);
+
       if (session?.user) {
-        await supabase
+        const { error } = await supabase
           .from("custom_workout_types")
           .update({ color: resolvedColor })
           .eq("id", existing.id);
+        if (error) {
+          console.error("Erreur mise à jour type de séance :", error.message);
+        }
       }
       return;
     }
@@ -625,7 +660,9 @@ export default function Home() {
       color: resolvedColor,
     };
 
-    setCustomWorkoutTypes((prev) => [...prev, newItem]);
+    const updated = [...customWorkoutTypes, newItem];
+    setCustomWorkoutTypes(updated);
+    persistCustomWorkoutTypesLocal(updated);
 
     if (session?.user) {
       const { error } = await supabase.from("custom_workout_types").insert([
@@ -643,7 +680,9 @@ export default function Home() {
   };
 
   const handleDeleteCustomWorkoutType = async (id: string) => {
-    setCustomWorkoutTypes((prev) => prev.filter((t) => t.id !== id));
+    const updated = customWorkoutTypes.filter((t) => t.id !== id);
+    setCustomWorkoutTypes(updated);
+    persistCustomWorkoutTypesLocal(updated);
 
     if (session?.user) {
       const { error } = await supabase
@@ -1666,13 +1705,13 @@ export default function Home() {
         .order("created_at", { ascending: true });
 
       if (!cwtTypesError && cwtTypesData) {
-        setCustomWorkoutTypes(
-          cwtTypesData.map((c: any) => ({
-            id: c.id,
-            label: c.label,
-            color: c.color || "#CF9A61",
-          }))
-        );
+        const dbTypes: CustomWorkoutType[] = cwtTypesData.map((c: any) => ({
+          id: c.id,
+          label: c.label,
+          color: c.color || "#CF9A61",
+        }));
+        setCustomWorkoutTypes(dbTypes);
+        persistCustomWorkoutTypesLocal(dbTypes);
       }
 
       const { data: libraryData } = await supabase
@@ -3723,6 +3762,9 @@ export default function Home() {
         athleteHrTemplates={athleteHrTemplates}
         coachVmaTemplates={coachZoneTemplates}
         coachHrTemplates={coachHrZoneTemplates}
+        customWorkoutTypes={customWorkoutTypes}
+        onAddCustomWorkoutType={handleAddCustomWorkoutType}
+        onDeleteCustomWorkoutType={handleDeleteCustomWorkoutType}
       />
     );
   }
