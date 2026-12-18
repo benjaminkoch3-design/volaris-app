@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { Workout, WeekType, CustomWeekType } from "../../types";
-import { WEEK_TYPES_CONFIG, WEEK_COLOR_PALETTE } from "../../constants";
+import { WEEK_TYPES_CONFIG } from "../../constants";
 import { CustomWorkoutType } from "../workout/WorkoutEditor";
 import {
   calculateWeeks,
@@ -65,7 +65,11 @@ interface PlanWizardProps {
   onEditWorkout: (workoutId: string) => void;
   onFinalizePlan: () => void;
   onCancel: () => void;
-  onMoveWorkoutToDay?: (workoutId: string, targetWeekNumber: number, targetDayIndex: number) => void;
+  onMoveWorkoutToDay?: (
+    workoutId: string,
+    targetWeekNumber: number,
+    targetDayIndex: number
+  ) => void;
   isEditingPlan?: boolean;
   onSavePlanInfoOnly?: () => Promise<void> | void;
   customWeekTypes?: CustomWeekType[];
@@ -85,7 +89,12 @@ const getRpeGradientColor = (rpeStr?: string) => {
 
 // Fonction utilitaire pour réorganiser l'affichage des jours selon la date de début réelle du plan
 const getRotatedDaysOrder = (startDateStr: string, weekNum: number) => {
-  if (!startDateStr) return DAYS_ORDER_FR.map((name, idx) => ({ dayName: name, originalIndex: idx }));
+  if (!startDateStr) {
+    return DAYS_ORDER_FR.map((name, idx) => ({
+      dayName: name,
+      originalIndex: idx,
+    }));
+  }
   const [y, m, d] = startDateStr.split("-").map(Number);
   const planStart = new Date(y, m - 1, d);
 
@@ -143,6 +152,7 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
   const [newCustomTypeName, setNewCustomTypeName] = useState<string>("");
   const [newCustomTypeColor, setNewCustomTypeColor] = useState<string>("#CF9A61");
   const [confirmDeleteTypeId, setConfirmDeleteTypeId] = useState<string | null>(null);
+  const [manageTypesForWeek, setManageTypesForWeek] = useState<number | null>(null);
 
   const handleDragStart = (e: React.DragEvent, workoutId: string) => {
     e.dataTransfer.setData("text/plain", workoutId);
@@ -214,7 +224,12 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
       draftWeekTypes[wNum]?.type === "custom" &&
       draftWeekTypes[wNum]?.customLabel?.toLowerCase() === cwt.label.toLowerCase()
     ) {
-      onUpdateWeekType(wNum, "charge", undefined, WEEK_TYPES_CONFIG.charge.defaultColor);
+      onUpdateWeekType(
+        wNum,
+        "charge",
+        undefined,
+        WEEK_TYPES_CONFIG.charge.defaultColor
+      );
     }
   };
 
@@ -675,19 +690,29 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                           }
                           if (val.startsWith("custom_saved:")) {
                             const cwtId = val.replace("custom_saved:", "");
-                            const found = customWeekTypes.find((c) => c.id === cwtId);
+                            const found = customWeekTypes.find(
+                              (c) => c.id === cwtId
+                            );
                             if (found) {
-                              onUpdateWeekType(wNum, "custom", found.label, found.color);
+                              onUpdateWeekType(
+                                wNum,
+                                "custom",
+                                found.label,
+                                found.color
+                              );
                             }
                             return;
                           }
                           const nextType = val as WeekType;
                           const nextDefaultColor =
-                            WEEK_TYPES_CONFIG[nextType]?.defaultColor || activeColor;
+                            WEEK_TYPES_CONFIG[nextType]?.defaultColor ||
+                            activeColor;
                           onUpdateWeekType(
                             wNum,
                             nextType,
-                            nextType === "custom" ? wTypeObj?.customLabel : undefined,
+                            nextType === "custom"
+                              ? wTypeObj?.customLabel
+                              : undefined,
                             nextDefaultColor
                           );
                         }}
@@ -698,22 +723,40 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                         }}
                         className="px-2 py-1 text-[10px] font-bold rounded-lg border focus:outline-none cursor-pointer"
                       >
-                        <option value="recup" className="bg-stone-900 text-sky-300">
+                        <option
+                          value="recup"
+                          className="bg-stone-900 text-sky-300"
+                        >
                           Récupération
                         </option>
-                        <option value="charge" className="bg-stone-900 text-orange-300">
+                        <option
+                          value="charge"
+                          className="bg-stone-900 text-orange-300"
+                        >
                           Montée en charge
                         </option>
-                        <option value="vitesse" className="bg-stone-900 text-red-400">
+                        <option
+                          value="vitesse"
+                          className="bg-stone-900 text-red-400"
+                        >
                           Vitesse
                         </option>
-                        <option value="endurance" className="bg-stone-900 text-emerald-400">
+                        <option
+                          value="endurance"
+                          className="bg-stone-900 text-emerald-400"
+                        >
                           Endurance
                         </option>
-                        <option value="specifique" className="bg-stone-900 text-purple-300">
+                        <option
+                          value="specifique"
+                          className="bg-stone-900 text-purple-300"
+                        >
                           Spécifique
                         </option>
-                        <option value="affutage" className="bg-stone-900 text-pink-300">
+                        <option
+                          value="affutage"
+                          className="bg-stone-900 text-pink-300"
+                        >
                           Affûtage
                         </option>
                         {customWeekTypes.map((cwt) => (
@@ -738,7 +781,9 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                       <button
                         type="button"
                         onClick={() =>
-                          setOpenColorPickerWeek(isColorPickerOpen ? null : wNum)
+                          setOpenColorPickerWeek(
+                            isColorPickerOpen ? null : wNum
+                          )
                         }
                         title="Personnaliser la couleur de la semaine"
                         aria-label="Personnaliser la couleur de la semaine"
@@ -749,6 +794,117 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                           className="w-3.5 h-3.5 rounded-full border border-white/30 inline-block"
                         />
                       </button>
+
+                      {customWeekTypes.length > 0 && onDeleteCustomWeekType && (
+                        <div className="relative">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setManageTypesForWeek(
+                                manageTypesForWeek === wNum ? null : wNum
+                              )
+                            }
+                            title="Gérer ou supprimer les types de semaine personnalisés"
+                            className="px-2 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-800 text-[10px] font-bold text-stone-300 transition cursor-pointer"
+                          >
+                            Types ({customWeekTypes.length})
+                          </button>
+
+                          {manageTypesForWeek === wNum && (
+                            <div className="absolute right-0 mt-1.5 w-60 bg-stone-950 border border-stone-700 rounded-2xl p-2.5 shadow-2xl z-30 space-y-1.5">
+                              <div className="flex items-center justify-between pb-1 border-b border-stone-800">
+                                <span className="text-[9px] font-black uppercase text-stone-400">
+                                  Types personnalisés
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setManageTypesForWeek(null)}
+                                  className="text-[10px] text-stone-500 hover:text-stone-200 cursor-pointer"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+
+                              {customWeekTypes.map((cwt) => {
+                                const isPendingConfirm =
+                                  confirmDeleteTypeId === cwt.id;
+                                return (
+                                  <div
+                                    key={cwt.id}
+                                    onMouseLeave={() => {
+                                      if (isPendingConfirm)
+                                        setConfirmDeleteTypeId(null);
+                                    }}
+                                    className="group flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl hover:bg-stone-900 text-xs"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        onUpdateWeekType(
+                                          wNum,
+                                          "custom",
+                                          cwt.label,
+                                          cwt.color
+                                        );
+                                        setManageTypesForWeek(null);
+                                      }}
+                                      className="flex items-center gap-2 truncate cursor-pointer text-left flex-1"
+                                    >
+                                      <span
+                                        style={{ backgroundColor: cwt.color }}
+                                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                                      />
+                                      <span
+                                        style={{ color: cwt.color }}
+                                        className="font-bold truncate"
+                                      >
+                                        {cwt.label}
+                                      </span>
+                                    </button>
+
+                                    {!isPendingConfirm ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setConfirmDeleteTypeId(cwt.id)
+                                        }
+                                        title={`Supprimer « ${cwt.label} »`}
+                                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-stone-400 hover:text-red-400 font-black px-1 transition-opacity cursor-pointer"
+                                      >
+                                        ✕
+                                      </button>
+                                    ) : (
+                                      <div className="flex items-center gap-1 text-[9px] shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleRequestDeleteCustomWeekType(
+                                              cwt,
+                                              wNum
+                                            )
+                                          }
+                                          className="text-red-400 hover:underline font-black cursor-pointer"
+                                        >
+                                          Oui
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setConfirmDeleteTypeId(null)
+                                          }
+                                          className="text-stone-400 hover:text-stone-200 cursor-pointer"
+                                        >
+                                          Non
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       <button
                         type="button"
@@ -809,12 +965,14 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                             Types enregistrés :
                           </span>
                           {customWeekTypes.map((cwt) => {
-                            const isPendingConfirm = confirmDeleteTypeId === cwt.id;
+                            const isPendingConfirm =
+                              confirmDeleteTypeId === cwt.id;
                             return (
                               <div
                                 key={cwt.id}
                                 onMouseLeave={() => {
-                                  if (isPendingConfirm) setConfirmDeleteTypeId(null);
+                                  if (isPendingConfirm)
+                                    setConfirmDeleteTypeId(null);
                                 }}
                                 style={{
                                   borderColor: `${cwt.color}60`,
@@ -826,7 +984,12 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    onUpdateWeekType(wNum, "custom", cwt.label, cwt.color)
+                                    onUpdateWeekType(
+                                      wNum,
+                                      "custom",
+                                      cwt.label,
+                                      cwt.color
+                                    )
                                   }
                                   className="cursor-pointer"
                                 >
@@ -835,7 +998,9 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                 {!isPendingConfirm ? (
                                   <button
                                     type="button"
-                                    onClick={() => setConfirmDeleteTypeId(cwt.id)}
+                                    onClick={() =>
+                                      setConfirmDeleteTypeId(cwt.id)
+                                    }
                                     title={`Supprimer le type « ${cwt.label} »`}
                                     aria-label={`Supprimer le type ${cwt.label}`}
                                     className="opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-red-400 font-black transition-opacity cursor-pointer"
@@ -847,7 +1012,10 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        handleRequestDeleteCustomWeekType(cwt, wNum)
+                                        handleRequestDeleteCustomWeekType(
+                                          cwt,
+                                          wNum
+                                        )
                                       }
                                       className="text-red-400 hover:underline font-black cursor-pointer"
                                     >
@@ -855,7 +1023,9 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() => setConfirmDeleteTypeId(null)}
+                                      onClick={() =>
+                                        setConfirmDeleteTypeId(null)
+                                      }
                                       className="text-stone-400 hover:text-stone-200 cursor-pointer"
                                     >
                                       Annuler
@@ -870,7 +1040,7 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                     </div>
                   )}
 
-                  {/* Panneau de personnalisation libellé & couleur de la semaine */}
+                  {/* Panneau de personnalisation libellé & couleur libre de la semaine */}
                   {(currentType === "custom" || isColorPickerOpen) && (
                     <div
                       onClick={(e) => e.stopPropagation()}
@@ -895,154 +1065,62 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
                             }
                             className="w-full bg-stone-950 border border-stone-800 rounded-xl px-3 py-1.5 text-xs text-stone-100 focus:outline-none focus:border-[#CF9A61]"
                           />
-
-                          {customWeekTypes.length > 0 && onDeleteCustomWeekType && (
-                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                              {customWeekTypes.map((cwt) => {
-                                const isPendingConfirm = confirmDeleteTypeId === cwt.id;
-                                return (
-                                  <div
-                                    key={cwt.id}
-                                    onMouseLeave={() => {
-                                      if (isPendingConfirm) setConfirmDeleteTypeId(null);
-                                    }}
-                                    style={{
-                                      borderColor: `${cwt.color}60`,
-                                      color: cwt.color,
-                                      backgroundColor: `${cwt.color}15`,
-                                    }}
-                                    className="group inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-lg border transition"
-                                  >
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        onUpdateWeekType(wNum, "custom", cwt.label, cwt.color)
-                                      }
-                                      className="cursor-pointer"
-                                    >
-                                      {cwt.label}
-                                    </button>
-                                    {!isPendingConfirm ? (
-                                      <button
-                                        type="button"
-                                        onClick={() => setConfirmDeleteTypeId(cwt.id)}
-                                        title={`Supprimer le type « ${cwt.label} »`}
-                                        aria-label={`Supprimer le type ${cwt.label}`}
-                                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 ml-0.5 text-stone-300 hover:text-red-400 font-black transition-opacity cursor-pointer"
-                                      >
-                                        ✕
-                                      </button>
-                                    ) : (
-                                      <span className="inline-flex items-center gap-1 ml-1 pl-1.5 border-l border-current/30 text-[9px]">
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            handleRequestDeleteCustomWeekType(cwt, wNum)
-                                          }
-                                          className="text-red-400 hover:underline font-black cursor-pointer"
-                                        >
-                                          Confirmer
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => setConfirmDeleteTypeId(null)}
-                                          className="text-stone-400 hover:text-stone-200 cursor-pointer"
-                                        >
-                                          Annuler
-                                        </button>
-                                      </span>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
                         </div>
                       )}
 
                       {isColorPickerOpen && (
-                        <div className="space-y-2 flex-1 max-w-md">
-                          <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <div className="flex items-center gap-2">
-                              <span className="text-[9.5px] uppercase font-bold text-stone-400">
-                                Palette de couleurs
-                              </span>
-                              <span className="text-[10px] font-mono text-stone-300 bg-stone-950 px-1.5 py-0.5 rounded border border-stone-800">
-                                {activeColor.toUpperCase()}
-                              </span>
-                            </div>
+                        <div className="flex items-center justify-between gap-2 flex-wrap flex-1 max-w-md bg-stone-950/90 border border-stone-800 rounded-2xl px-3 py-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[9.5px] uppercase font-bold text-stone-400">
+                              Couleur
+                            </span>
+                            <span className="text-[10px] font-mono text-stone-300 bg-stone-900 px-1.5 py-0.5 rounded border border-stone-800">
+                              {activeColor.toUpperCase()}
+                            </span>
+                          </div>
 
-                            <div className="flex items-center gap-2">
-                              <label className="flex items-center gap-1 text-[10px] font-bold text-stone-300 bg-stone-950 hover:bg-stone-800 px-2 py-1 rounded-lg border border-stone-800 cursor-pointer">
-                                <span>🎨 Libre</span>
-                                <input
-                                  type="color"
-                                  value={activeColor}
-                                  onChange={(e) =>
-                                    onUpdateWeekType(
-                                      wNum,
-                                      currentType,
-                                      wTypeObj?.customLabel,
-                                      e.target.value
-                                    )
-                                  }
-                                  className="w-4 h-4 rounded cursor-pointer bg-transparent border-0"
-                                  title="Choisir n'importe quelle couleur"
-                                />
-                              </label>
-
-                              <button
-                                type="button"
-                                onClick={() =>
+                          <div className="flex items-center gap-2">
+                            <label className="flex items-center gap-1.5 text-[10px] font-bold text-stone-200 bg-stone-900 hover:bg-stone-800 px-2.5 py-1 rounded-lg border border-stone-700 cursor-pointer">
+                              <span>🎨 Libre</span>
+                              <input
+                                type="color"
+                                value={activeColor}
+                                onChange={(e) =>
                                   onUpdateWeekType(
                                     wNum,
                                     currentType,
                                     wTypeObj?.customLabel,
-                                    WEEK_TYPES_CONFIG[currentType]?.defaultColor
+                                    e.target.value
                                   )
                                 }
-                                className="text-[10px] font-bold text-[#CF9A61] hover:underline cursor-pointer"
-                                title="Réinitialiser la couleur par défaut du type"
-                              >
-                                Réinitialiser
-                              </button>
+                                className="w-4 h-4 rounded cursor-pointer bg-transparent border-0"
+                                title="Choisir n'importe quelle couleur"
+                              />
+                            </label>
 
-                              <button
-                                type="button"
-                                onClick={() => setOpenColorPickerWeek(null)}
-                                className="text-[10px] font-bold text-stone-400 hover:text-stone-200 cursor-pointer"
-                              >
-                                ✕
-                              </button>
-                            </div>
-                          </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateWeekType(
+                                  wNum,
+                                  currentType,
+                                  wTypeObj?.customLabel,
+                                  WEEK_TYPES_CONFIG[currentType]?.defaultColor
+                                )
+                              }
+                              className="text-[10px] font-bold text-[#CF9A61] hover:underline cursor-pointer"
+                              title="Réinitialiser la couleur par défaut du type"
+                            >
+                              Réinitialiser
+                            </button>
 
-                          <div className="grid grid-cols-8 sm:grid-cols-12 gap-1.5 p-2 rounded-2xl bg-stone-950/90 border border-stone-800">
-                            {WEEK_COLOR_PALETTE.map((swatch) => {
-                              const isSelected =
-                                activeColor.toLowerCase() === swatch.hex.toLowerCase();
-                              return (
-                                <button
-                                  key={swatch.hex}
-                                  type="button"
-                                  onClick={() =>
-                                    onUpdateWeekType(
-                                      wNum,
-                                      currentType,
-                                      wTypeObj?.customLabel,
-                                      swatch.hex
-                                    )
-                                  }
-                                  title={`${swatch.label} (${swatch.hex})`}
-                                  style={{ backgroundColor: swatch.hex }}
-                                  className={`w-6 h-6 rounded-lg transition cursor-pointer ${
-                                    isSelected
-                                      ? "ring-2 ring-white scale-110 z-10"
-                                      : "opacity-85 hover:opacity-100 hover:scale-105"
-                                  }`}
-                                />
-                              );
-                            })}
+                            <button
+                              type="button"
+                              onClick={() => setOpenColorPickerWeek(null)}
+                              className="text-[10px] font-bold text-stone-400 hover:text-stone-200 cursor-pointer"
+                            >
+                              ✕
+                            </button>
                           </div>
                         </div>
                       )}
@@ -1051,199 +1129,225 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
 
                   {isOpen && (
                     <div className="p-4 pt-2 space-y-4 border-t border-stone-800/60 bg-stone-900/40">
-                      {getRotatedDaysOrder(newPlanForm.startDate, wNum).map(({ dayName, originalIndex: dIdx }) => {
-                        const targetKey = `w${wNum}_d${dIdx}`;
-                        const isDragOverThisDay = dragOverTarget === targetKey;
-                        const exactDate = getExactDayDate(
-                          newPlanForm.startDate,
-                          wNum,
-                          dIdx
-                        );
-                        const dayWorkouts = weekWorkouts.filter(
-                          (w) => w.dayIndex === dIdx
-                        );
+                      {getRotatedDaysOrder(newPlanForm.startDate, wNum).map(
+                        ({ dayName, originalIndex: dIdx }) => {
+                          const targetKey = `w${wNum}_d${dIdx}`;
+                          const isDragOverThisDay = dragOverTarget === targetKey;
+                          const exactDate = getExactDayDate(
+                            newPlanForm.startDate,
+                            wNum,
+                            dIdx
+                          );
+                          const dayWorkouts = weekWorkouts.filter(
+                            (w) => w.dayIndex === dIdx
+                          );
 
-                        return (
-                          <div
-                            key={dIdx}
-                            onDragOver={(e) => handleDragOver(e, targetKey)}
-                            onDragLeave={(e) => handleDragLeave(e, targetKey)}
-                            onDrop={(e) => handleDrop(e, wNum, dIdx)}
-                            className={`space-y-2 pt-2 border-t border-stone-800/80 first:border-0 first:pt-0 p-2.5 rounded-2xl transition-all ${
-                              isDragOverThisDay
-                                ? "border-[#CF9A61] bg-[#CF9A61]/10 ring-2 ring-[#CF9A61]/40"
-                                : ""
-                            }`}
-                          >
-                            <div className="flex justify-between items-center">
-                              <div className="flex items-center gap-2">
-                                <span className="font-black text-xs text-stone-100 uppercase tracking-wide">
-                                  {dayName}
-                                </span>
-                                <span className="text-[10px] text-stone-400 font-medium">
-                                  {exactDate}
-                                </span>
+                          return (
+                            <div
+                              key={dIdx}
+                              onDragOver={(e) => handleDragOver(e, targetKey)}
+                              onDragLeave={(e) => handleDragLeave(e, targetKey)}
+                              onDrop={(e) => handleDrop(e, wNum, dIdx)}
+                              className={`space-y-2 pt-2 border-t border-stone-800/80 first:border-0 first:pt-0 p-2.5 rounded-2xl transition-all ${
+                                isDragOverThisDay
+                                  ? "border-[#CF9A61] bg-[#CF9A61]/10 ring-2 ring-[#CF9A61]/40"
+                                  : ""
+                              }`}
+                            >
+                              <div className="flex justify-between items-center">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-black text-xs text-stone-100 uppercase tracking-wide">
+                                    {dayName}
+                                  </span>
+                                  <span className="text-[10px] text-stone-400 font-medium">
+                                    {exactDate}
+                                  </span>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => onAddWorkoutToDay(wNum, dIdx)}
+                                  className="text-[9px] font-bold bg-[#CF9A61]/10 border border-[#CF9A61]/30 text-[#CF9A61] px-2 py-1 rounded-lg hover:bg-[#CF9A61]/20 transition cursor-pointer flex items-center gap-1"
+                                >
+                                  <span>➕</span> Entraînement sup.
+                                </button>
                               </div>
 
-                              <button
-                                type="button"
-                                onClick={() => onAddWorkoutToDay(wNum, dIdx)}
-                                className="text-[9px] font-bold bg-[#CF9A61]/10 border border-[#CF9A61]/30 text-[#CF9A61] px-2 py-1 rounded-lg hover:bg-[#CF9A61]/20 transition cursor-pointer flex items-center gap-1"
-                              >
-                                <span>➕</span> Entraînement sup.
-                              </button>
-                            </div>
+                              <div className="space-y-2">
+                                {dayWorkouts.map((workout, wIdx) => {
+                                  const typeConfig = getWorkoutTypeConfig(
+                                    workout.type
+                                  );
+                                  const matchedWorkoutType =
+                                    customWorkoutTypes.find(
+                                      (t) =>
+                                        `custom:${t.id}` === workout.type ||
+                                        t.label.toLowerCase() ===
+                                          String(
+                                            workout.type || ""
+                                          ).toLowerCase()
+                                    );
+                                  const customWorkoutColor =
+                                    matchedWorkoutType?.color;
+                                  const displayWorkoutTypeLabel =
+                                    matchedWorkoutType
+                                      ? matchedWorkoutType.label
+                                      : typeConfig.label;
 
-                            <div className="space-y-2">
-                              {dayWorkouts.map((workout, wIdx) => {
-                                const typeConfig = getWorkoutTypeConfig(workout.type);
-                                const matchedWorkoutType = customWorkoutTypes.find(
-                                  (t) =>
-                                    `custom:${t.id}` === workout.type ||
-                                    t.label.toLowerCase() === String(workout.type || "").toLowerCase()
-                                );
-                                const customWorkoutColor = matchedWorkoutType?.color;
-                                const displayWorkoutTypeLabel = matchedWorkoutType
-                                  ? matchedWorkoutType.label
-                                  : typeConfig.label;
+                                  const rpeColor = getRpeGradientColor(
+                                    workout.rpe
+                                  );
+                                  const isBeingDragged =
+                                    draggedWorkoutId === workout.id;
 
-                                const rpeColor = getRpeGradientColor(workout.rpe);
-                                const isBeingDragged = draggedWorkoutId === workout.id;
+                                  if (workout.isRest) {
+                                    return (
+                                      <div
+                                        key={workout.id}
+                                        className="p-2.5 px-3 bg-stone-950/40 border border-stone-800/60 rounded-2xl flex justify-between items-center"
+                                      >
+                                        <span className="text-[11px] font-semibold text-stone-500 italic">
+                                          Journée de repos
+                                        </span>
 
-                                if (workout.isRest) {
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            onUpdateDraftWorkout(
+                                              workout.id,
+                                              "isRest",
+                                              false
+                                            );
+                                            onEditWorkout(workout.id);
+                                          }}
+                                          className="text-[10px] font-bold text-[#CF9A61] bg-[#CF9A61]/10 hover:bg-[#CF9A61]/20 border border-[#CF9A61]/30 px-3 py-1 rounded-xl transition cursor-pointer"
+                                        >
+                                          ➕ Créer une séance
+                                        </button>
+                                      </div>
+                                    );
+                                  }
+
                                   return (
                                     <div
                                       key={workout.id}
-                                      className="p-2.5 px-3 bg-stone-950/40 border border-stone-800/60 rounded-2xl flex justify-between items-center"
+                                      draggable
+                                      onDragStart={(e) =>
+                                        handleDragStart(e, workout.id)
+                                      }
+                                      style={
+                                        customWorkoutColor
+                                          ? { borderLeftColor: customWorkoutColor }
+                                          : undefined
+                                      }
+                                      className={`p-3 rounded-2xl border border-l-4 ${
+                                        customWorkoutColor
+                                          ? ""
+                                          : typeConfig.borderClass
+                                      } bg-stone-950/80 border-stone-800 space-y-2 cursor-grab active:cursor-grabbing transition ${
+                                        isBeingDragged
+                                          ? "opacity-30 border-dashed"
+                                          : ""
+                                      }`}
                                     >
-                                      <span className="text-[11px] font-semibold text-stone-500 italic">
-                                        Journée de repos
-                                      </span>
+                                      <div className="flex justify-between items-center">
+                                        <div className="flex items-center gap-2">
+                                          <span
+                                            style={
+                                              customWorkoutColor
+                                                ? {
+                                                    color: customWorkoutColor,
+                                                    borderColor: `${customWorkoutColor}80`,
+                                                    backgroundColor: `${customWorkoutColor}15`,
+                                                  }
+                                                : undefined
+                                            }
+                                            className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-md border ${
+                                              customWorkoutColor
+                                                ? ""
+                                                : typeConfig.badgeClass
+                                            }`}
+                                          >
+                                            {displayWorkoutTypeLabel}
+                                          </span>
+                                          {dayWorkouts.length > 1 && (
+                                            <span className="text-[9px] font-bold text-[#CF9A61] bg-stone-900 px-2 py-0.5 rounded border border-[#CF9A61]/30">
+                                              {workout.sessionName ||
+                                                `Séance #${wIdx + 1}`}
+                                            </span>
+                                          )}
+                                        </div>
 
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          onUpdateDraftWorkout(
-                                            workout.id,
-                                            "isRest",
-                                            false
-                                          );
-                                          onEditWorkout(workout.id);
-                                        }}
-                                        className="text-[10px] font-bold text-[#CF9A61] bg-[#CF9A61]/10 hover:bg-[#CF9A61]/20 border border-[#CF9A61]/30 px-3 py-1 rounded-xl transition cursor-pointer"
-                                      >
-                                        ➕ Créer une séance
-                                      </button>
+                                        <div className="flex items-center gap-2">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              onEditWorkout(workout.id)
+                                            }
+                                            className="text-[10px] font-extrabold text-[#CF9A61] bg-[#CF9A61]/10 hover:bg-[#CF9A61]/20 border border-[#CF9A61]/30 px-2.5 py-1 rounded-xl transition cursor-pointer"
+                                          >
+                                            ✏️ Éditer la séance
+                                          </button>
+
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              onDeleteWorkout(workout.id)
+                                            }
+                                            className="text-stone-500 hover:text-red-400 text-xs px-1.5 py-0.5 font-bold transition cursor-pointer"
+                                            title="Supprimer cette séance"
+                                          >
+                                            ✕
+                                          </button>
+                                        </div>
+                                      </div>
+
+                                      <div className="flex items-center justify-between">
+                                        <h5 className="text-xs font-bold text-stone-100">
+                                          {workout.title || "Séance sans titre"}
+                                        </h5>
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                          {workout.km && (
+                                            <span className="text-[9px] font-extrabold bg-stone-900 text-stone-100 px-2 py-0.5 rounded border border-stone-800 font-mono">
+                                              {workout.km} km
+                                            </span>
+                                          )}
+
+                                          {workout.rpe && (
+                                            <span
+                                              style={{
+                                                color: rpeColor,
+                                                borderColor: `${rpeColor}40`,
+                                                backgroundColor: `${rpeColor}15`,
+                                              }}
+                                              className="text-[9px] font-bold px-2 py-0.5 rounded border"
+                                            >
+                                              RPE {workout.rpe}/10
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      {workout.description && (
+                                        <p className="text-[10.5px] text-stone-400 line-clamp-1">
+                                          {workout.description}
+                                        </p>
+                                      )}
+
+                                      {workout.steps &&
+                                        workout.steps.length > 0 && (
+                                          <div className="text-[9.5px] font-medium text-[#CF9A61]/90 pt-1 border-t border-stone-800/60">
+                                            {workout.steps.length} bloc(s)
+                                          </div>
+                                        )}
                                     </div>
                                   );
-                                }
-
-                                return (
-                                  <div
-                                    key={workout.id}
-                                    draggable
-                                    onDragStart={(e) => handleDragStart(e, workout.id)}
-                                    style={
-                                      customWorkoutColor
-                                        ? { borderLeftColor: customWorkoutColor }
-                                        : undefined
-                                    }
-                                    className={`p-3 rounded-2xl border border-l-4 ${
-                                      customWorkoutColor ? "" : typeConfig.borderClass
-                                    } bg-stone-950/80 border-stone-800 space-y-2 cursor-grab active:cursor-grabbing transition ${
-                                      isBeingDragged ? "opacity-30 border-dashed" : ""
-                                    }`}
-                                  >
-                                    <div className="flex justify-between items-center">
-                                      <div className="flex items-center gap-2">
-                                        <span
-                                          style={
-                                            customWorkoutColor
-                                              ? {
-                                                  color: customWorkoutColor,
-                                                  borderColor: `${customWorkoutColor}80`,
-                                                  backgroundColor: `${customWorkoutColor}15`,
-                                                }
-                                              : undefined
-                                          }
-                                          className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-md border ${
-                                            customWorkoutColor ? "" : typeConfig.badgeClass
-                                          }`}
-                                        >
-                                          {displayWorkoutTypeLabel}
-                                        </span>
-                                        {dayWorkouts.length > 1 && (
-                                          <span className="text-[9px] font-bold text-[#CF9A61] bg-stone-900 px-2 py-0.5 rounded border border-[#CF9A61]/30">
-                                            {workout.sessionName ||
-                                              `Séance #${wIdx + 1}`}
-                                          </span>
-                                        )}
-                                      </div>
-
-                                      <div className="flex items-center gap-2">
-                                        <button
-                                          type="button"
-                                          onClick={() => onEditWorkout(workout.id)}
-                                          className="text-[10px] font-extrabold text-[#CF9A61] bg-[#CF9A61]/10 hover:bg-[#CF9A61]/20 border border-[#CF9A61]/30 px-2.5 py-1 rounded-xl transition cursor-pointer"
-                                        >
-                                          ✏️ Éditer la séance
-                                        </button>
-
-                                        <button
-                                          type="button"
-                                          onClick={() => onDeleteWorkout(workout.id)}
-                                          className="text-stone-500 hover:text-red-400 text-xs px-1.5 py-0.5 font-bold transition cursor-pointer"
-                                          title="Supprimer cette séance"
-                                        >
-                                          ✕
-                                        </button>
-                                      </div>
-                                    </div>
-
-                                    <div className="flex items-center justify-between">
-                                      <h5 className="text-xs font-bold text-stone-100">
-                                        {workout.title || "Séance sans titre"}
-                                      </h5>
-                                      <div className="flex items-center gap-1.5 shrink-0">
-                                        {workout.km && (
-                                          <span className="text-[9px] font-extrabold bg-stone-900 text-stone-100 px-2 py-0.5 rounded border border-stone-800 font-mono">
-                                            {workout.km} km
-                                          </span>
-                                        )}
-
-                                        {workout.rpe && (
-                                          <span
-                                            style={{
-                                              color: rpeColor,
-                                              borderColor: `${rpeColor}40`,
-                                              backgroundColor: `${rpeColor}15`,
-                                            }}
-                                            className="text-[9px] font-bold px-2 py-0.5 rounded border"
-                                          >
-                                            RPE {workout.rpe}/10
-                                          </span>
-                                        )}
-                                      </div>
-                                    </div>
-
-                                    {workout.description && (
-                                      <p className="text-[10.5px] text-stone-400 line-clamp-1">
-                                        {workout.description}
-                                      </p>
-                                    )}
-
-                                    {workout.steps && workout.steps.length > 0 && (
-                                      <div className="text-[9.5px] font-medium text-[#CF9A61]/90 pt-1 border-t border-stone-800/60">
-                                        {workout.steps.length} bloc(s)
-                                      </div>
-                                    )}
-                                  </div>
-                                );
-                              })}
+                                })}
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })}
+                          );
+                        }
+                      )}
                     </div>
                   )}
                 </div>
